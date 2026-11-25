@@ -1,0 +1,180 @@
+# Architecture
+
+## Constraints and starting decisions
+
+Ship a React/TypeScript single-page app as static assets. Use Vite as the initial build tool, npm with a committed lockfile, Needle for UI, NVL for visualization, and the official Neo4j JavaScript driver for database access. Node.js is a development/build dependency, not a deployed backend.
+
+**Compatibility assumption to verify in milestone 1:** target Neo4j 2025.06+ and Aura, using Cypher 25 for application-generated operations. The user did not specify a minimum server version; this is a starting engineering choice, not a confirmed requirement. Document the actual tested server/driver matrix before release. If an older server is needed, add a deliberate compatible query strategy rather than claiming support based only on driver connectivity. Custom Cypher always retains the user's exact text and chosen language.
+
+Select mutually compatible package versions after inspecting metadata and installed declarations. In particular, inspect React peer dependencies and keep NVL packages aligned. The reference example does not establish a package version. Do not copy version numbers from its source or assume private imports exist on npm.
+
+### Milestone 1 dependency baseline (2026-11-25)
+
+The static Vite application now uses the following exact direct versions, with the full dependency graph pinned in `package-lock.json`:
+
+| Package | Version | Compatibility evidence |
+| --- | --- | --- |
+| `react`, `react-dom` | 19.3.1 | Needle 5.7.0 requires React/DOM >=19; NVL 2.1.0 accepts React/DOM 18 or 19. |
+| `@neo4j-ndl/react` | 5.7.0 | Public subpath imports for theme, buttons, and read-only tags; installed declarations and real Chrome rendering verified. |
+| `@neo4j-ndl/base` | 5.4.3 | Satisfies Needle's `^5.4.3` peer; supplies the prebuilt stylesheet, local fonts, and JS design tokens. |
+| `@tanstack/react-table` | 8.21.3 | Required Needle peer only; no table result viewer is implemented. |
+| `@neo4j-nvl/base`, `@neo4j-nvl/react`, `@neo4j-nvl/interaction-handlers` | 2.1.0 | Aligned versions; public wrapper props and base methods compile without type assertions or declaration-check suppression. |
+| `neo4j-driver` | 6.3.2 | Official 6.x driver supports 2025.x/2026.x servers. Installed and pinned; no connection or database operation is implemented in this spike. |
+| Vite / React plugin | 8.3.8 / 6.3.0 | Plugin requires Vite 8; tested using Node 24.22.1 and npm 11.19.1. Project requires Node >=22.12. |
+| TypeScript / typescript-eslint / ESLint | 6.0.3 / 8.74.0 / 10.15.0 | Parser supports TypeScript <6.1; TypeScript 7 is deliberately excluded. Strict checking includes dependency declarations. |
+| `tailwindcss` | 3.4.19 | Development type dependency needed by Needle base's exported `Config`/`safelist` declarations; no Tailwind build pipeline is needed. |
+| Vitest / Playwright | 5.1.2 / 1.65.1 | Unit tests and real installed Chrome tests of the production build. |
+
+Package metadata was checked with `npm view`; `npm ls --depth=0` reports a resolved peer graph. See the [Needle consumption guide](https://neo4j.design/40a8cff71/p/45b524-how-to-consume), [NVL React guide](https://neo4j.com/docs/nvl/current/react-wrappers/), and [driver compatibility documentation](https://neo4j.com/docs/javascript-manual/current/install/).
+
+**Server verification status:** [Cypher 25 was introduced in Neo4j 2025.06](https://neo4j.com/docs/cypher-manual/current/queries/select-version/), so the proposed baseline is supported by documentation. No designated Aura or self-managed test endpoint/credentials were supplied, and no local Docker executable was available. No server version has been tested by this app. Keep the live-target milestone-1 subtask open; do not advertise a verified server support matrix yet. This does not block the no-write NVL spike.
+
+## Application structure
+
+Use the following boundaries; filenames can evolve without changing ownership:
+
+| Area | Responsibility |
+| --- | --- |
+| `src/app/` | Application shell, provider composition, lifecycle, connection/workspace orchestration. |
+| `src/features/connection/` | Connection dialog, status, reconnect/disconnect. |
+| `src/features/query/` | Cypher input, parameter map, execution status, errors and summaries. |
+| `src/features/catalog/` | Labels/types sidebar and metadata refresh. |
+| `src/features/graph/` | NVL adapter, canvas controls, context menus, drawing controller. |
+| `src/features/inspector/` | Selected entity, edit draft, autocomplete, property editors, deletion confirmation. |
+| `src/features/appearance/` | Label colors, captions, priority and local preferences. |
+| `src/neo4j/` | Driver ownership, sessions, generated operations, transactions, result extraction, typed values. |
+| `src/state/` | Normalized graph and explicit workspace transitions. |
+| `src/shared/` | Small shared utilities and Needle-based UI components. |
+| `tests/` | Integration and browser tests plus disposable fixtures. |
+
+React components dispatch intent. Application services execute database operations and return canonical entities or domain errors. A reducer or small store applies committed changes. NVL receives a derived visual projection; it is not the source of database state. Keep business logic testable without a canvas.
+
+## Driver and connection lifecycle
+
+One connection service owns one driver per active connection. Verify connectivity before marking the connection ready; resolve and consistently record the actual database used when the database field is blank. Every operation opens a session for that database and closes it in `finally`. Close the old driver on reconnect/disconnect and on application disposal. Retain causal bookmarks where needed so reads following writes see committed changes in a routed deployment.
+
+The browser driver communicates over WebSockets. Respect URL schemes and TLS configuration; do not silently weaken encryption. Direct connection requires a browser-reachable advertised endpoint and an allowed WebSocket connection. An HTTPS deployment cannot promise connection to every insecure local endpoint: document browser mixed-content, certificate, local-network, and server configuration constraints. Local development over an appropriate origin remains supported. A proxy/backend is not an acceptable workaround within this architecture.
+
+Keep auth in memory. Never embed credentials in source, build-time environment variables, URLs, logs, telemetry, or local storage. Neo4j authorization controls both reads and writes. Write-denied errors must leave exploration usable.
+
+## Domain model and identity
+
+Represent nodes and relationships separately. A node has `elementId`, labels, and native typed properties. A relationship has `elementId`, type, `startNodeElementId`, `endNodeElementId`, and native typed properties. Do not use deprecated numeric `identity`, `start`, or `end` fields.
+
+Maintain independent maps by `elementId`, a selected entity reference that includes its kind, layout/position state, query status, metadata, and optional inspector draft. Entity IDs are scoped to the connection and database and are not durable business keys. Clear them when that scope changes. Keep NVL IDs namespaced by kind if needed; maintain an explicit mapping back to entity IDs.
+
+Drawing previews have temporary IDs in a separate namespace and never enter the committed entity maps. Only a successful database response establishes a created entity's identity.
+
+Deduplicate merges by entity kind and `elementId`; update properties and labels/type from canonical returned entities. Removing a visible node also removes its visible incident relationships. Removing a relationship never removes nodes. A relationship is rendered only when its endpoint representations exist.
+
+## Query execution and extraction
+
+Execute one arbitrary Cypher statement through an auto-commit session operation so statements with transaction-management requirements are not forced inside a managed transaction. Do not classify write intent using a regex, wrap user queries, retry them automatically, append limits, or force a language directive. Database-specific statements may still fail for permissions or server restrictions; surface the real error. Browser colon commands are not Cypher and are out of scope.
+
+The optional parameter editor initially accepts a JSON object for ordinary values, with validation and a clear limitation for integers outside JavaScript's safe range and advanced driver-native types. Reject unsafe integer parameter input rather than rounding it. This limitation does not restrict entering literal values in user Cypher or precise integers in the property editor.
+
+Consume records incrementally with backpressure and accumulate only the normalized graph that fits the configured display budget. Walk each record value using driver type guards: node, relationship, path, list, and plain map. Collect path nodes and relationships and recursively inspect list/map values. Treat temporal, point, vector, UUID, integer, and other native value objects as atomic, not plain maps. Track omitted non-graph leaf values separately from null/empty graph results. Consume the final summary to confirm success and obtain update counters; do not stop consuming merely because the display budget is full, since that could alter write completion.
+
+For relationship-only results, batch-fetch missing endpoints by `elementId` for the graph being displayed. Never fabricate editable endpoint data. If endpoints cannot be hydrated, omit the undrawable relationship with a clear notice and a refresh path. Endpoint queries are scoped to the same connection/database and causal context.
+
+On successful query completion, replace the graph and reset selection/draft appropriately. On error retain the previous graph, identifying it as the previous successful result. Do not present a partly streamed result as fully successful if execution later fails.
+
+## Generated operation contracts
+
+All generated reads and writes use parameterized element IDs and property values. Use supported dynamic labels/types/property access for names when available. The label-click operation must be equivalent to the required static label query, preserving its `LIMIT 25`. If static identifiers are used for performance or compatibility, centralize backtick escaping, including embedded backticks and Unicode escape hazards. Test hostile identifier input. Do not constrain valid names to an arbitrary ASCII identifier regex.
+
+| Operation | Contract |
+| --- | --- |
+| Load catalog | Call `db.labels()` and `db.relationshipTypes()` on the selected database. Keep metadata errors separate from query errors. |
+| Sample label | Match the exact selected label and return up to 25 nodes. Replace the graph. |
+| Expand node | Bind source by `elementId`, traverse incoming/outgoing direct relationships, return source, neighbors and relationships; deduplicate self-loops and parallel edges correctly. |
+| Reveal canvas relationships | Snapshot visible node IDs. Return relationships where both endpoints are in that set. Use one directed pattern to avoid double-counting. |
+| Reveal selected node relationships | Bind selected ID and restrict the other endpoint to visible IDs, in both directions. Include self-loops. |
+| Create empty node | Create one unlabeled node, return it, and place/select it using the saved canvas coordinate. |
+| Connect existing nodes | Bind both endpoint IDs, create one directed `UNNAMED` relationship, return canonical entities. Do not `MERGE` away parallel relationships. |
+| Connect to empty canvas | Bind source; create target plus `UNNAMED` relationship in one transaction. Return both. |
+| Save node | Bind node; apply label additions/removals and property patch/removals atomically; return the updated node. |
+| Save relationship | Bind relationship; apply property patch/removals and any type replacement atomically; return the resulting relationship. |
+| Delete node | Bind the selected node by ID and perform `DETACH DELETE`. Remove its visible incident relationships after commit, preserving all neighboring nodes. |
+| Delete relationship | Bind by ID and perform `DELETE`. Preserve endpoint nodes. |
+
+For generated exploration, configure a default page of 25 new relationships and a configurable total graph budget, initially 1,000 nodes and 5,000 relationships. Fetch a lookahead item to detect truncation and provide “Load more” or a clear higher-limit retry. Budgets apply to rendering, not to mutation scope. In particular, node deletion must detach hidden relationships too. Label/type metadata must not be silently truncated by the graph display budget.
+
+Generated mutations use transactions with all related steps committed or rolled back together. Match failure is a not-found/stale-entity error, never a successful empty mutation. Never run a new creation attempt automatically after an uncertain commit. Database constraint and authorization failures propagate as understandable operation errors.
+
+### Relationship type replacement
+
+Treat Rename type as changing one selected relationship. For the portable baseline, implement this as an atomic create-copy-delete operation: read the relationship and endpoints, create a replacement with the requested type and the same direction/properties, apply explicit property edits, and delete the old relationship within one transaction. Return the replacement and replace the old graph/selection identity after commit. A no-op type change should not recreate it.
+
+Preserve driver-native values when copying. Consider constraints on the destination type and uniqueness constraints that could make temporary duplication invalid; choose transaction ordering deliberately and roll back on any failure. Do not bypass constraints or claim success after a partial operation. Never rename all relationships sharing the old type. `elementId` may change and must not be used as a permanent application identity.
+
+## Save model and concurrent work
+
+An inspector draft holds the original entity snapshot and explicit changes. Save validates the draft and sends only the field delta, not a replacement property map. Use a patch plus an explicit list of removed keys; empty string is a value, and removal is an operation. Label additions/removals likewise affect only the intended labels. One Save is one transaction, including relationship replacement if needed.
+
+Refetch current state during save and detect obvious changes to fields the user is editing; offer reload/review instead of silently overwriting an observed conflict. This does not promise serializable collaborative editing without a coordinated server-side version scheme. Preserve unrelated current fields. Handle entities deleted since selection as stale, with a refresh action and a retained draft where useful.
+
+Serialize mutation commands initially and disable conflicting actions while they are pending. Give each connection and workspace a generation token. A graph replacement/disconnect invalidates outstanding read responses. Exploration responses must also respect later dismissals so an older expand request cannot silently undo them. Cancel requests where possible, but use generation checks even when cancellation is unavailable. A confirmed mutation must be reconciled even if its view changes; never infer database rollback from browser cancellation.
+
+After successful local writes, refresh relevant metadata, invalidate affected inspector snapshots, and merge returned canonical entities while preserving unaffected positions. Do not rerun the user's last query automatically: it might itself be a write.
+
+## NVL adapter and drawing
+
+Wrap `InteractiveNvlWrapper` behind a local component. Convert normalized domain entities to NVL nodes/relationships, preserving identity, direction, labels, captions, colors, and selection. Keep layout state separate from stored graph properties. Use the simplest renderer that supports the required captions, hit testing, and drawing in the pinned version, and record that choice after the spike.
+
+The supplied example exposes `onHoverNodeMargin`, `onDrawStarted`, and `onDrawEnded(newRelationshipToAdd, newTargetNodeToAdd, event)`. Its `drawIsAllowed` flag controls whether it wires callbacks; it does not prove that callback wiring alone configures the whole interaction. Inspect installed declarations and a working runtime to establish exact drawing enablement, margin hit-testing, ghost styling, cancellation, and coordinate conversion. Public TypeDoc currently exposes `DrawInteractionOptions.ghostGraphStyling`, but exact integration must be verified against the chosen version.
+
+Coordinate node-body dragging, edge drawing, canvas panning, and context menus so each gesture has one owner. While drawing, show the ghost arrow and an empty-space ghost node. On release, map candidate NVL IDs to committed endpoint IDs and execute exactly one creation command. Preserve the preview position for the committed target. On Escape, abandoned draw, null callback arguments, or failure, clear the preview. Ensure event listener/NVL cleanup on unmount and React Strict Mode behavior do not duplicate effects.
+
+Do not import the reference's internal `@nx/*` components. Replace them with small local Needle-based equivalents, and copy only interaction concepts the application needs. Box/lasso/multi-selection from the example are not initial product requirements.
+
+### Milestone 1 NVL findings
+
+The implementation lives in `src/features/graph/GraphSpike.tsx`; it is an in-memory fixture, not the database domain model. All fixture IDs use `demo:`. `DrawingGate` validates candidate endpoints and accepts at most one completion per started gesture, returning no NVL preview IDs. The original supplied example remains unchanged.
+
+- **Renderer/layout:** `renderer: 'canvas'`, `layout: 'free'`, `disableWebGL: true`. Canvas renders captions and directional arrows; free layout plus the public `positions` prop makes hit testing reproducible without GPU layout prerequisites. `captionSize` behaves as a scale multiplier rather than CSS pixels in this renderer; the fixture uses 2, verified visually. Force-directed layout is deferred until graph results exist.
+- **Enablement:** set all three public `mouseEventCallbacks` entries `onHoverNodeMargin`, `onDrawStarted`, and `onDrawEnded`; set `interactionOptions.ghostGraphStyling` for the dim arrow/node. The DrawInteraction class itself is marked internal/hidden in the package; do not import or instantiate it directly.
+- **Gesture ownership:** public drag and drawing handlers coordinate node-body movement versus the outer margin. Set `excludeNodeMargin: true` on pan. `onPan` enables canvas pan; `onZoomAndPan` enables wheel zoom. There is no `onZoom` callback in 2.1.0, despite the older user-guide example. Fit requires explicit node IDs.
+- **Candidates:** `onDrawEnded(relationship, target, event)` delivers source/target IDs; target is null for an existing endpoint and supplied for empty space. Existing-node drops, parallel relationships, and self-loops are verified in Chrome. No candidate is sent to a database.
+- **Coordinates:** `getNodes().clientPosition` is canvas-relative CSS pixels. Convert a mouse event to world coordinates with `(client - canvasOrigin - canvasSize/2) / (getScale()/devicePixelRatio) + getPan()`. Browser tests check a target within 3 CSS pixels of the pointer after zoom and pan at device pixel ratios 1 and 2. For the canvas renderer's margin hit testing, the radius uses `node.size * getScale()` in CSS pixels; do not derive it from node-position spacing at high DPI.
+- **Preview lifecycle gap and workaround:** toggling all draw callbacks off destroys the handler but leaves its preview entities behind in NVL 2.1.0. There is no public cancel method. On Escape/blur the local adapter cancels its gate, turns all three callbacks off, captures only IDs absent from the fixture graph, and removes those IDs with public NVL removal methods after the event finishes. Mouseup/focus re-enables drawing. The same cleanup runs after completion/null candidates. Positions passed back through the wrapper must exclude all transient IDs, or `setNodePositions` can materialize stray nodes. Escape and outside-release cleanup, followed by another successful draw, are browser tested.
+- **Scope:** no private imports, fabricated API options, canvas mocks, type assertions, or disabled declaration checking. The installed NVL 2.1.0 skill and declarations were consulted. Browser tests use NVL's documented read-only `window.__Nvl_*` hooks and actual mouse input.
+
+See [the milestone 1 verification record](verification/milestone-1.md) for commands, screenshots, and outstanding live checks. Later persistence must preserve the separate preview/committed identity boundary, reconcile uncertain commits, and test failures against a designated disposable database.
+
+## Property codecs and editor registry
+
+Retain native values in graph state. Define one codec/editor interface for recognizing a type, creating an edit draft, validating it, encoding a driver parameter, and formatting it for read-only display. Adding a type should not require rewriting query execution or the inspector.
+
+Initial editors cover string, boolean, integer, and float. Parse integers from decimal strings into a lossless signed 64-bit driver representation with range validation. Encode floating-point choices explicitly so a displayed float such as `1.0` is not accidentally stored as an integer. Never use JSON serialization as a property cloning mechanism.
+
+Follow-up editors cover homogeneous property lists; dates, local/zoned times and datetimes; durations; and points with explicit CRS/SRID and supported dimensions. Preserve temporal precision and timezone information. Validate list homogeneity, disallow null elements and nested property lists/maps, and retain an explicit element type for empty lists. Add byte arrays and any UUID/vector support only with matching server/driver capabilities; unsupported types remain readable and losslessly preserved. General returned maps/lists are query containers and are not automatically valid property values.
+
+## Autocomplete and preferences
+
+Use the catalog as the source for label/type suggestions. Filter with a case-insensitive prefix comparison, but retain exact stored spelling and case-sensitive identity. Include newly created names after successful saves and refresh metadata when appropriate. A new-name option can coexist with a differently cased existing name; make that distinction visible. Suggestions must be keyboard accessible and must not issue a database request on every keystroke.
+
+Persist versioned visualization preferences under a namespace scoped to normalized connection URL and resolved database, with user identity included where it avoids sharing settings between different accounts. Store label color, caption configuration, priority, and unlabeled defaults. Stable defaults should not change when metadata ordering changes. Validate stored settings, tolerate unavailable/corrupt local storage, and migrate or reset unsupported schema versions. Do not store graph entities or credentials with these preferences.
+
+## Verification strategy
+
+- Unit tests: nested graph extraction, graph deduplication, relationship endpoint hydration decisions, property codecs, integer boundaries, identifier handling, graph transitions, style priority, and prefix matching.
+- Component tests: draft Save/Cancel, dirty navigation, autocomplete keyboard behavior, deletion confirmation, unsupported-value preservation and error states.
+- Live integration tests in a disposable database: every generated operation, both relationship directions, self-loops and parallel edges, type replacement and rollback, node deletion with hidden edges, and preservation of unaffected typed properties.
+- Real-browser tests: connection/query/explore/create/edit/delete journey; edge-draw preview/drop/cancel; reload of appearance preferences; large result notices; connection changes and stale responses.
+- Production checks: type check, lint, tests, static production build, and browser smoke test of the built app. Record unavailable live infrastructure explicitly.
+
+## Official references
+
+Reviewed on 2026-11-25. Recheck package-specific APIs during implementation; `current` documentation can change.
+
+- [Neo4j Browser](https://neo4j.com/docs/browser/)
+- [Needle consumption guide](https://neo4j.design/40a8cff71/p/45b524-how-to-consume)
+- [NVL React wrappers](https://neo4j.com/docs/nvl/current/react-wrappers/)
+- [NVL API](https://neo4j.com/docs/api/nvl/current/)
+- [NVL drawing options](https://neo4j.com/docs/api/nvl/current/types/_neo4j_nvl_interaction_handlers.DrawInteractionOptions.html)
+- [NVL React mouse callbacks](https://neo4j.com/docs/api/nvl/current/types/_neo4j_nvl_react.MouseEventCallbacks.html)
+- [JavaScript driver in browsers](https://neo4j.com/docs/javascript-manual/current/browser-websockets/)
+- [Driver installation and compatibility](https://neo4j.com/docs/javascript-manual/current/install/)
+- [Cypher language versions](https://neo4j.com/docs/cypher-manual/current/queries/select-version/)
+- [Neo4j value categories and property types](https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/)

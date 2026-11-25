@@ -1,0 +1,190 @@
+# Implementation roadmap
+
+Milestone 1 now has a working, browser-verified local NVL spike. Its live server-target verification remains open, so no implementation milestone is complete yet. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+
+Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
+
+## 1. Foundation and NVL feasibility
+
+- [ ] Milestone complete.
+- [x] Read all project documents, screenshots, and the unchanged NVL reference.
+- [x] Scaffold a strict TypeScript/React static app using Vite, Needle, NVL and the Neo4j driver; commit a compatible dependency set and lockfile.
+- [x] Add scripts for development, type checking, linting, tests and production build.
+- [ ] Record supported server assumptions and exact package versions in the architecture; verify the starting Neo4j 2025.06+ / Cypher 25 assumption against actual target environments.
+- [x] Build a small real NVL spike with two nodes, a relationship, captions, selection, zoom and fit controls.
+- [x] Adapt the example's drawing callback coordination without internal imports. Verify node-edge drawing, existing-node drops, empty-space drops, ghost arrow/node styling and cancellation.
+- [x] Establish the renderer, coordinate conversion and gesture hit-testing behavior; document any API gap before depending on it.
+
+**Acceptance:** the production build is static and runs in a browser; Needle renders correctly; a real-browser demonstration proves the required creation gesture can deliver candidate endpoints and previews. No real database writes are needed for this spike. Unsupported APIs are not hidden with type assertions.
+
+Verification (2026-11-25): `npm run typecheck`, `npm run lint`, `npm test` (4 tests), `npm run build`, and `npm run test:browser` (10 real Chrome checks at device pixel ratios 1/2) pass. Static production build and Needle/NVL rendering verified. Drawing includes outgoing existing/new targets, parallel edges, self-loops, Escape/outside cancellation, reset, and positions after zoom/pan. Ghost styling visually inspected. NVL 2.1.0 requires explicit preview cleanup through public methods and exclusion of transient IDs from position updates; see [Architecture](ARCHITECTURE.md#milestone-1-nvl-findings) and [verification evidence](verification/milestone-1.md). **Remaining:** exact dependency/server assumptions are recorded, but no designated Aura/self-managed target was supplied for live Neo4j 2025.06+/Cypher 25 verification. Keep the combined server-target subtask and milestone unchecked. No database writes were performed.
+
+## 2. Connection and application shell
+
+- [ ] Milestone complete.
+- [ ] Implement the connection dialog with URL, optional database, username and password.
+- [ ] Add driver/session ownership, connectivity verification, resolved database tracking, disconnect/reconnect and cleanup.
+- [ ] Build the single-workspace shell: left catalog panel, query editor, NVL canvas and right inspector/style panel.
+- [ ] Keep passwords in memory and clear scoped graph state on connection/database changes.
+- [ ] Add connection-generation handling so old responses cannot affect a new connection.
+- [ ] Document browser WebSocket/TLS/local-network setup for Aura and localhost without introducing a backend.
+
+**Acceptance:** verify one Aura connection and one self-managed localhost connection in supported browser/origin configurations. Invalid credentials and an unreachable endpoint produce useful errors. Disconnect clears state and closes the driver. Passwords appear in neither browser storage nor logs. Record any target environment still awaiting a live check.
+
+Verification: pending.
+
+## 3. Custom Cypher and graph results
+
+- [ ] Milestone complete.
+- [ ] Implement one Cypher editor and Run action with pending/success/error states.
+- [ ] Add an optional validated JSON parameter map, rejecting unsafe integer input rather than rounding it.
+- [ ] Execute user statements unchanged through auto-commit; support writes without forcing them into managed transactions.
+- [ ] Normalize direct nodes/relationships, paths, lists, maps and nested graph values; deduplicate by `elementId`.
+- [ ] Hydrate missing endpoints for relationship-only results and preserve native property types.
+- [ ] Distinguish mixed, unsupported, empty and write-only results with clear notices and summary counters.
+- [ ] Replace the graph on successful queries and retain the previous result on failure.
+- [ ] Add configurable display budgets, incremental consumption and an explicit truncation notice; consume the final summary without rewriting user Cypher.
+- [ ] Verify graph extraction, partial-stream failures, relationship-only results and stale-response handling with meaningful tests.
+
+**Acceptance:** queries returning a node, relationship, path, nested collection, scalar, empty result, write summary and error all produce the documented behavior. A write query executes once. A query containing its own language directive is sent unchanged. The graph remains usable after a syntax error.
+
+Verification: pending.
+
+## 4. Catalog, exploration and read-only inspector
+
+- [ ] Milestone complete.
+- [ ] Load labels/types using the required metadata procedures, with refresh and independent error states.
+- [ ] Assign stable label colors and apply them consistently to metadata chips and NVL.
+- [ ] Make a label click return up to 25 nodes of that exact label.
+- [ ] Implement entity selection and read-only labels/type, properties, endpoints and `elementId` in the inspector.
+- [ ] Implement the specified canvas/node/relationship context menus, initially enabling exploration and dismissal actions.
+- [ ] Add node Expand by menu and double-click, merging incoming/outgoing neighbors and edges.
+- [ ] Implement both “Show all relationships” scopes using only visible IDs and `elementId` queries.
+- [ ] Implement Dismiss for nodes and relationships, with no database writes.
+- [ ] Add bounded exploration with lookahead and a way to request more; keep existing layout positions stable.
+
+**Acceptance:** expand handles incoming/outgoing edges, self-loops and parallel edges without duplicates. Canvas reveal never adds outside nodes. Node reveal adds only edges incident to that node with visible endpoints. Dismissed data still exists when queried again. A late expansion cannot undo a later dismissal.
+
+Verification: pending.
+
+## 5. Visual node and relationship creation
+
+- [ ] Milestone complete.
+- [ ] Make canvas “Create new node” persist one unlabeled empty node at the intended canvas position and select it.
+- [ ] Connect the validated NVL drawing interaction to exactly-once creation commands.
+- [ ] Persist an outgoing `UNNAMED` relationship when dropped on an existing node.
+- [ ] Persist a new unlabeled target and its `UNNAMED` relationship atomically when dropped on empty space.
+- [ ] Show dim previews during drawing and distinguish node-body dragging from edge drawing.
+- [ ] Clear previews on Escape, abandonment, null candidates, failure and disconnect.
+- [ ] Replace temporary IDs with server-returned IDs after commit; prevent duplicate completion writes.
+- [ ] Test failures and uncertain outcomes without blindly retrying creation.
+
+**Acceptance:** verify both drop targets and cancellation in a real browser. A rejected relationship creation leaves no orphan target. Existing endpoint nodes are never duplicated, and an intentional parallel relationship is allowed. Database queries confirm the persisted direction/type/counts.
+
+Verification: pending.
+
+## 6. Editable inspector, autocomplete and deletion
+
+- [ ] Milestone complete.
+- [ ] Add local inspector drafts, Save/Cancel, pending state, validation and dirty-draft navigation handling.
+- [ ] Add/remove node labels with no rename action.
+- [ ] Rename a selected relationship's type atomically, preserving direction, endpoints and properties; reconcile any changed `elementId`.
+- [ ] Add case-insensitive prefix autocomplete for label addition and type replacement, retaining exact names and allowing new names.
+- [ ] Implement string, boolean, signed 64-bit integer and float editors on both nodes and relationships.
+- [ ] Add/remove/edit properties through explicit deltas; preserve unsupported property types and unrelated fields.
+- [ ] Handle missing entities, observed edit conflicts, constraint failures and authorization errors while preserving failed drafts.
+- [ ] Add Delete in both entity context menus and inspector with an explicit confirmation.
+- [ ] Implement node `DETACH DELETE` and relationship `DELETE`, reconciling only affected entities after commit.
+- [ ] Refresh metadata after successful name changes/creation/deletion as appropriate.
+
+**Acceptance:** verify integer limits without precision loss; distinguish missing, blank, zero and false; save one property without altering an existing datetime/point/list. Suggestions match prefixes regardless of case, work by keyboard, and allow a new case-sensitive name. Type replacement affects one relationship only and rolls back completely on failure. Deleting a node removes hidden incident edges but preserves all neighbor nodes; deleting an edge preserves endpoints. Dismiss remains a view-only operation.
+
+Verification: pending.
+
+## 7. Appearance editor and local preferences
+
+- [ ] Milestone complete.
+- [ ] Add label color and caption configuration to the right-side style panel.
+- [ ] Add explicit priority ordering for nodes with multiple labels.
+- [ ] Define deterministic fallbacks for missing captions, unconfigured labels and unlabeled nodes.
+- [ ] Persist versioned visualization settings by connection and resolved database in local storage.
+- [ ] Validate/migrate stored settings and handle corrupt or unavailable storage gracefully.
+- [ ] Apply changes immediately to the sidebar and graph without database mutations or unnecessary layout resets.
+
+**Acceptance:** changing label priority changes the chosen color/caption on a multi-label node. Reload restores preferences; switching databases does not leak them across scopes. No password, graph property map or entity ID is persisted with the settings.
+
+Verification: pending.
+
+## 8. Initial release verification
+
+- [ ] Milestone complete.
+- [ ] Exercise the complete connect → query → expand → create → edit → dismiss/delete journey against a disposable database.
+- [ ] Test routed read-after-write behavior and the documented Aura/self-managed support matrix.
+- [ ] Verify pending operations, failed saves, disconnects, stale reads, dirty drafts, double event delivery and uncertain mutation outcomes.
+- [ ] Verify keyboard access, context-menu focus/Escape behavior, accessible form labels and visible focus states.
+- [ ] Verify large results and high-degree expansions show honest limits without changing user query text or deletion scope.
+- [ ] Run type check, lint, relevant automated tests and static production build; smoke-test the built app in a real browser.
+- [ ] Add a concise README with setup, scripts, connection requirements, current capabilities and known limitations.
+- [ ] Reconcile implementation with product/architecture documents and record live checks that remain unavailable.
+
+**Acceptance:** all initial-release requirements work on tested environments, including actual NVL drawing and real persisted edits. Documentation accurately separates verified support from assumptions. No milestone is marked complete merely because mocked tests pass.
+
+Verification: pending.
+
+## 9. Typed property lists
+
+- [ ] Milestone complete.
+- [ ] Extend the editor registry with homogeneous lists, starting with primitive types and explicit element-type selection.
+- [ ] Support adding, editing, removing and reordering list entries; preserve empty lists.
+- [ ] Reject mixed/null elements and invalid nested property values before submission.
+- [ ] Round-trip integer lists without precision loss and retain float-list typing.
+
+**Acceptance:** primitive lists round-trip on nodes and relationships, including empty lists; invalid lists remain local drafts with a clear error. Editing a scalar does not modify any list.
+
+Verification: pending.
+
+## 10. Temporal values and durations
+
+- [ ] Milestone complete.
+- [ ] Add date, local time, zoned time, local datetime, zoned datetime and duration editors.
+- [ ] Preserve offsets/zones and fractional precision rather than flattening through JavaScript `Date`.
+- [ ] Add lists of these types where the server supports storing them.
+- [ ] Validate fields and distinguish local from zoned types explicitly.
+
+**Acceptance:** native driver values round-trip without unintended timezone shifts or precision loss; existing temporal values survive unrelated saves. Test negative/fractional durations and temporal edge cases supported by the database.
+
+Verification: pending.
+
+## 11. Spatial points
+
+- [ ] Milestone complete.
+- [ ] Add Cartesian and geographic point editors with explicit CRS/SRID, dimensions and coordinate labels.
+- [ ] Support the relevant 2D/3D variants and homogeneous point lists supported by Neo4j.
+- [ ] Validate coordinates and avoid latitude/longitude or x/y ambiguity.
+- [ ] Keep spatial property coordinates independent of NVL screen/layout positions.
+
+**Acceptance:** geographic and Cartesian 2D/3D values preserve their coordinate system and components after save/reload. Moving a node on the canvas never changes a stored point property.
+
+Verification: pending.
+
+## 12. Remaining property coverage and focused polish
+
+- [ ] Milestone complete.
+- [ ] Audit supported property types against the selected server and driver versions, including byte arrays and capability-gated UUID/vector values.
+- [ ] Implement applicable remaining editors and list variants, or document a concrete server/driver restriction; retain lossless read-only handling throughout.
+- [ ] Revisit accessibility and performance with representative graphs and long property values.
+- [ ] Update capability documentation and verification evidence for the expanded release.
+
+**Acceptance:** every storable property type in the declared support matrix has a verified editor or an explicit platform restriction. No unsupported type is silently changed or lost.
+
+Verification: pending.
+
+## Deferred backlog — requires a future scope decision
+
+- [ ] Database undo/redo with explicit identity and concurrency semantics.
+- [ ] Multi-entity/batch staged editing.
+- [ ] Multi-user live updates and coordinated conflict resolution.
+- [ ] SSO or other authentication flows.
+- [ ] Additional query-parameter editors and optional local query history.
+
+Multiple workspace tabs, Browser result streams, table/raw query viewers, backend services and global label/type renaming are not implied by this backlog.
