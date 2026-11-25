@@ -6,6 +6,8 @@ Date: 2026-11-25. Local macOS environment: Node 24.22.1, npm 11.19.1, Google Chr
 
 Static React/TypeScript/Vite app with Needle components, tokens, fonts, and a real NVL canvas. Two initial nodes and one relationship have captions and direction. Nodes and relationships can be selected; canvas click clears selection. Node bodies move; canvas pans; buttons/wheel zoom; fit accepts the visible node IDs. Drawing previews and completed drops add in-memory demo entities only. Reset unmounts the old wrapper and restores the fixture. No database connection, credentials, query, or write is involved.
 
+The user subsequently tested the playground, reported that it looks good, and requested milestone completion. Milestone 1 is accepted. Live server-target verification is assigned to milestone 2, where the connection functionality needed to perform it will be implemented.
+
 ## Automated checks
 
 Run from the project root:
@@ -26,8 +28,8 @@ npm run test:browser
 
 The production output contains static HTML, CSS, JavaScript, fonts, and an NVL layout worker. The build reports a large-chunk advisory (about 1.34 MB JS / 349 KB gzip and 1.90 MB CSS / 190 KB gzip from the current NVL/Needle dependency baseline). No backend is produced. Bundle optimization is deferred until the first real graph workflow exists.
 
-## Remaining verification
+## Verification carried into later milestones
 
-Milestone 1 stays incomplete because its server-target verification subtask requires actual target environments. Neo4j 2025.06+/Cypher 25 is confirmed in official documentation only. Aura and self-managed connections, resolved databases, permissions, browser WebSocket/TLS behavior, and read/write semantics have not been tested. No target endpoint/credentials were supplied and Docker was not available locally. Connection implementation belongs to milestone 2; real mutation tests later require an explicitly designated disposable database.
+Neo4j 2025.06+/Cypher 25 is confirmed in official documentation only. Actual target versions and language availability remain an explicit unchecked subtask in milestone 2. Aura and self-managed connections, resolved databases, permissions, browser WebSocket/TLS behavior, and read/write semantics have not been tested. No target endpoint/credentials were supplied and Docker was not available locally. Real mutation tests later require an explicitly designated disposable database. Milestone 1 completion confirms the static foundation and NVL feasibility acceptance criteria; it does not establish live database compatibility.
 
 Chrome at standard/high DPI is the tested browser configuration. Other browsers and force-directed/GPU layouts are not yet verified. Development Strict Mode is enabled; the production suite verifies explicit unmount/remount cleanup, rather than claiming to exercise development-only effect replay.

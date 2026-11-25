@@ -4,7 +4,7 @@
 
 Ship a React/TypeScript single-page app as static assets. Use Vite as the initial build tool, npm with a committed lockfile, Needle for UI, NVL for visualization, and the official Neo4j JavaScript driver for database access. Node.js is a development/build dependency, not a deployed backend.
 
-**Compatibility assumption to verify in milestone 1:** target Neo4j 2025.06+ and Aura, using Cypher 25 for application-generated operations. The user did not specify a minimum server version; this is a starting engineering choice, not a confirmed requirement. Document the actual tested server/driver matrix before release. If an older server is needed, add a deliberate compatible query strategy rather than claiming support based only on driver connectivity. Custom Cypher always retains the user's exact text and chosen language.
+**Compatibility assumption to verify in milestone 2:** target Neo4j 2025.06+ and Aura, using Cypher 25 for application-generated operations. The user did not specify a minimum server version; this is a starting engineering choice, not a confirmed requirement. Verify actual target versions and language availability alongside connection implementation, and document the tested server/driver matrix before release. If an older server is needed, add a deliberate compatible query strategy rather than claiming support based only on driver connectivity. Custom Cypher always retains the user's exact text and chosen language.
 
 Select mutually compatible package versions after inspecting metadata and installed declarations. In particular, inspect React peer dependencies and keep NVL packages aligned. The reference example does not establish a package version. Do not copy version numbers from its source or assume private imports exist on npm.
 
@@ -27,7 +27,7 @@ The static Vite application now uses the following exact direct versions, with t
 
 Package metadata was checked with `npm view`; `npm ls --depth=0` reports a resolved peer graph. See the [Needle consumption guide](https://neo4j.design/40a8cff71/p/45b524-how-to-consume), [NVL React guide](https://neo4j.com/docs/nvl/current/react-wrappers/), and [driver compatibility documentation](https://neo4j.com/docs/javascript-manual/current/install/).
 
-**Server verification status:** [Cypher 25 was introduced in Neo4j 2025.06](https://neo4j.com/docs/cypher-manual/current/queries/select-version/), so the proposed baseline is supported by documentation. No designated Aura or self-managed test endpoint/credentials were supplied, and no local Docker executable was available. No server version has been tested by this app. Keep the live-target milestone-1 subtask open; do not advertise a verified server support matrix yet. This does not block the no-write NVL spike.
+**Server verification status:** [Cypher 25 was introduced in Neo4j 2025.06](https://neo4j.com/docs/cypher-manual/current/queries/select-version/), so the proposed baseline is supported by documentation. No designated Aura or self-managed test endpoint/credentials were supplied, and no local Docker executable was available. No server version has been tested by this app. Following user acceptance of the no-write NVL spike, live-target verification is tracked in milestone 2 with connection implementation. Do not advertise a verified server support matrix yet.
 
 ## Application structure
 

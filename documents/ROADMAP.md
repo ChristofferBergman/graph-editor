@@ -1,27 +1,28 @@
 # Implementation roadmap
 
-Milestone 1 now has a working, browser-verified local NVL spike. Its live server-target verification remains open, so no implementation milestone is complete yet. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+Milestone 1 is complete: the local NVL spike passed automated browser checks and user testing. Live server-target verification is tracked in milestone 2 alongside connection implementation. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
 
 Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
 
 ## 1. Foundation and NVL feasibility
 
-- [ ] Milestone complete.
+- [x] Milestone complete.
 - [x] Read all project documents, screenshots, and the unchanged NVL reference.
 - [x] Scaffold a strict TypeScript/React static app using Vite, Needle, NVL and the Neo4j driver; commit a compatible dependency set and lockfile.
 - [x] Add scripts for development, type checking, linting, tests and production build.
-- [ ] Record supported server assumptions and exact package versions in the architecture; verify the starting Neo4j 2025.06+ / Cypher 25 assumption against actual target environments.
+- [x] Record supported server assumptions and exact package versions in the architecture, distinguishing documented compatibility from live verification.
 - [x] Build a small real NVL spike with two nodes, a relationship, captions, selection, zoom and fit controls.
 - [x] Adapt the example's drawing callback coordination without internal imports. Verify node-edge drawing, existing-node drops, empty-space drops, ghost arrow/node styling and cancellation.
 - [x] Establish the renderer, coordinate conversion and gesture hit-testing behavior; document any API gap before depending on it.
 
 **Acceptance:** the production build is static and runs in a browser; Needle renders correctly; a real-browser demonstration proves the required creation gesture can deliver candidate endpoints and previews. No real database writes are needed for this spike. Unsupported APIs are not hidden with type assertions.
 
-Verification (2026-11-25): `npm run typecheck`, `npm run lint`, `npm test` (4 tests), `npm run build`, and `npm run test:browser` (10 real Chrome checks at device pixel ratios 1/2) pass. Static production build and Needle/NVL rendering verified. Drawing includes outgoing existing/new targets, parallel edges, self-loops, Escape/outside cancellation, reset, and positions after zoom/pan. Ghost styling visually inspected. NVL 2.1.0 requires explicit preview cleanup through public methods and exclusion of transient IDs from position updates; see [Architecture](ARCHITECTURE.md#milestone-1-nvl-findings) and [verification evidence](verification/milestone-1.md). **Remaining:** exact dependency/server assumptions are recorded, but no designated Aura/self-managed target was supplied for live Neo4j 2025.06+/Cypher 25 verification. Keep the combined server-target subtask and milestone unchecked. No database writes were performed.
+Verification (2026-11-25): `npm run typecheck`, `npm run lint`, `npm test` (4 tests), `npm run build`, and `npm run test:browser` (10 real Chrome checks at device pixel ratios 1/2) pass. Static production build and Needle/NVL rendering verified. Drawing includes outgoing existing/new targets, parallel edges, self-loops, Escape/outside cancellation, reset, and positions after zoom/pan. Ghost styling visually inspected. NVL 2.1.0 requires explicit preview cleanup through public methods and exclusion of transient IDs from position updates; see [Architecture](ARCHITECTURE.md#milestone-1-nvl-findings) and [verification evidence](verification/milestone-1.md). The user subsequently tested the playground and accepted it. **Completion scope:** live Neo4j 2025.06+/Cypher 25 verification moves to milestone 2 because it depends on connection implementation and designated target environments. No live server compatibility is claimed, and no database writes were performed.
 
 ## 2. Connection and application shell
 
 - [ ] Milestone complete.
+- [ ] Verify the Neo4j 2025.06+ / Cypher 25 assumption against actual Aura and self-managed target environments; record tested server/driver versions and language availability.
 - [ ] Implement the connection dialog with URL, optional database, username and password.
 - [ ] Add driver/session ownership, connectivity verification, resolved database tracking, disconnect/reconnect and cleanup.
 - [ ] Build the single-workspace shell: left catalog panel, query editor, NVL canvas and right inspector/style panel.
