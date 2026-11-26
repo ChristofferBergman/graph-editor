@@ -1,6 +1,6 @@
 # Neo4j Visual Editor
 
-A static React/TypeScript application using Neo4j Needle, NVL, and the official Neo4j browser driver. The connection flow and single-workspace shell are implemented. Live Aura/self-managed acceptance checks are pending user testing.
+A static React/TypeScript application using Neo4j Needle, NVL, and the official Neo4j browser driver. Connect to a database, run Cypher, and explore its graph results in one workspace. See the verification records for automated evidence and remaining live checks.
 
 ## Local setup
 
@@ -15,7 +15,21 @@ Open the URL printed by Vite, then choose **Connect**. Enter the connection URL,
 
 Reconnect opens the same form with non-secret details prefilled and the password blank. Submitting it closes the old driver and clears the graph scope. Disconnect or cancelling a pending connection closes the driver and clears connection-scoped state. Passwords stay in memory, clear from the form on submission/close, and must be re-entered to reconnect. Nothing is saved to browser storage.
 
-The catalog, Cypher editor, empty NVL canvas, and inspector/appearance panel form one workspace. **Run is disabled until milestone 3.** Catalog queries, graph loading, and persisted edits are not implemented yet. Connection verification does not write to the database.
+The catalog, Cypher editor, NVL canvas, and inspector/appearance panel form one workspace. Connection verification only reads from the database. Custom Cypher runs exactly as entered and can write to your database.
+
+## Running Cypher
+
+Enter one statement and choose **Run**, or press **Ctrl/⌘ + Enter**. Language directives and query text are preserved. Browser colon commands and multi-statement scripts are outside this release's scope.
+
+Open **Parameters and display limits** to supply an optional JSON object and change the default display budget of 1,000 nodes / 5,000 relationships. Ordinary JSON values are supported; non-finite numbers and integers outside ±9007199254740991 are rejected. For a larger precise integer, use a Cypher literal. Advanced driver-native parameter editors are deferred.
+
+Nodes, relationships, paths, and graph entities nested in lists/maps are rendered. Relationship-only results load missing endpoint nodes through separate, parameterized reads. Mixed results identify omitted values; scalar-only, empty, and write-only results show the relevant success notice and available update counts. Successful queries replace the graph. Failed queries retain the previous successful graph and the entered query for correction.
+
+Display caps limit retained entities and never rewrite your Cypher or stop result consumption. A truncated view is clearly identified. Increase the limits before a safe future read; repeating a write solely to expand its display can change your database again. **Refresh endpoints** retries only endpoint reads when some returned relationships cannot be drawn.
+
+Run is disabled while a query/endpoint refresh is pending. Statements are never retried automatically. A transport failure or disconnect can leave a write outcome uncertain; check the database before manually repeating it. If a late final summary confirms completion, the app reports the previous connection's result counts without restoring its graph into the new workspace.
+
+The graph uses a force-directed layout and supports pan, zoom, fit, node dragging, and selection. Native property values stay intact in memory. Metadata, expansion, full property inspection, appearance editing, and visual mutations follow in later milestones. No graph data, query parameters, or credentials are persisted to browser storage.
 
 The **Gesture demo** link opens the preserved milestone-1 fixture at `?demo`, isolated from database connections. Drag a node body to move it or its edge to draw; drop on a node/empty space; Escape cancels. All demo changes stay in memory.
 
@@ -38,6 +52,6 @@ npm run build
 npm run test:browser
 ```
 
-Browser tests use an installed Google Chrome and start a local server serving the production build. Run `npm run build` first. `npm run preview` serves `dist/` for manual inspection. Deployment needs only the static files in `dist/`; no application server is required.
+Browser tests use installed Google Chrome. They automatically run `build:browser-tests`, compiling the app and an isolated query fixture into ignored `dist-browser-tests/`, then serve that directory locally. The fixture supplies simulated database results to the real application and NVL; it does not establish live Neo4j behavior. `npm run build` creates the normal deployable `dist/` without that fixture. `npm run preview` serves `dist/` for manual inspection. Deployment needs only those static files; no application server is required.
 
-See [the roadmap](documents/ROADMAP.md) for verified progress and [the architecture](documents/ARCHITECTURE.md) for dependency/API decisions and server compatibility limitations. `npm test` covers unit/component behavior; the browser suite checks the real driver failure/cancellation UI and NVL gestures. Successful live authentication and server compatibility remain manual checks until a designated test environment is available.
+See [the roadmap](documents/ROADMAP.md), [architecture](documents/ARCHITECTURE.md), and [milestone 3 evidence/manual checklist](documents/verification/milestone-3.md). The query milestone's live acceptance remains open until the documented read/write checks run against a designated disposable database.

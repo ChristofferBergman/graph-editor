@@ -1,4 +1,5 @@
 import type { Session } from 'neo4j-driver';
+import type { RecordConsumer, QueryParameters } from './queryTypes';
 import { connectionProblem, defaultConnectionDetails, validateConnection } from './connectionDetails';
 import type { ConnectionDetails, ConnectionInput, ConnectionProblem } from './connectionDetails';
 import { createDriverConnection } from './driverConnection';
@@ -84,6 +85,13 @@ export class ConnectionService {
   };
 
   isCurrent = (scope: ConnectionScope) => this.state.status === 'connected' && this.state.scope === scope;
+
+  /** Never retry/classify/rewrite an arbitrary statement, or discard a confirmed write summary. */
+  async runStatement(scope: ConnectionScope, text: string, parameters: QueryParameters, consume: RecordConsumer, mode: 'READ' | 'WRITE' = 'WRITE') {
+    const driver = this.driver;
+    if (!driver || !this.isCurrent(scope)) throw new StaleConnectionError();
+    return driver.stream(scope.database, text, parameters, consume, mode);
+  }
 
   /** Reads capture a resolved database/generation. Mutations need separate commit reconciliation. */
   async withReadSession<T>(scope: ConnectionScope, work: (session: Session) => Promise<T>): Promise<T> {

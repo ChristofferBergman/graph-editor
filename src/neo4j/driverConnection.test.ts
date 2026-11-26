@@ -90,3 +90,50 @@ it('treats a late read failure as stale after disconnect', async () => {
   expect(mock.closeSession).toHaveBeenCalledTimes(2);
   await service.dispose();
 });
+
+it('streams an arbitrary auto-commit statement unchanged through completion without eager buffering', async () => {
+  const neo = await vi.importActual<typeof import('neo4j-driver')>('neo4j-driver');
+  let consumed = 0;
+  const finalSummary = vi.fn(async () => ({ counters: {
+    updates: () => ({ nodesCreated: 1, nodesDeleted: 0 }), containsUpdates: () => true, systemUpdates: () => 0,
+  }, queryType: 'w' }));
+  const eager = vi.fn(() => { throw new Error('Do not eagerly consume'); });
+  mock.run.mockReturnValueOnce({
+    async *[Symbol.asyncIterator]() { for (let index = 0; index < 600; index++) { consumed++; yield new neo.Record(['value'], [index]); } },
+    summary: finalSummary, then: eager,
+  });
+  const connection = createDriverConnection(input);
+  const text = '  CYPHER 5 CREATE (:Example {name: $name}) RETURN 1\n';
+  const consume = vi.fn();
+  const result = await connection.stream('resolved', text, { name: 'Alice' }, consume, 'WRITE');
+  expect(mock.run).toHaveBeenCalledExactlyOnceWith(text, { name: 'Alice' });
+  expect(mock.session).toHaveBeenCalledWith(expect.objectContaining({ database: 'resolved', defaultAccessMode: 'WRITE', disableAutoCommitRetries: true, fetchSize: 250 }));
+  expect(consumed).toBe(600);
+  expect(consume).toHaveBeenCalledTimes(600);
+  expect(finalSummary).toHaveBeenCalledTimes(1);
+  expect(eager).not.toHaveBeenCalled();
+  expect(result.updates).toEqual({ nodesCreated: 1 });
+  expect(mock.closeSession).toHaveBeenCalledTimes(1);
+  await connection.close();
+});
+
+it('closes after a final-summary error and never retries the statement', async () => {
+  mock.run.mockReturnValueOnce({ async *[Symbol.asyncIterator]() { yield { value: 1 }; }, summary: async () => { throw new Error('stream failed at completion'); } });
+  const connection = createDriverConnection(input);
+  await expect(connection.stream('resolved', 'CREATE ...', {}, () => undefined, 'WRITE')).rejects.toThrow('stream failed at completion');
+  expect(mock.run).toHaveBeenCalledTimes(1);
+  expect(mock.closeSession).toHaveBeenCalledTimes(1);
+  await connection.close();
+});
+
+it('keeps confirmed success if closing the session fails after the summary', async () => {
+  mock.run.mockReturnValueOnce({ async *[Symbol.asyncIterator]() { /* No records. */ }, summary: async () => ({ counters: {
+    updates: () => ({ nodesCreated: 1 }), containsUpdates: () => true, systemUpdates: () => 0,
+  }, queryType: 'w' }) });
+  mock.closeSession.mockRejectedValueOnce(new Error('cleanup failed'));
+  const connection = createDriverConnection(input);
+  const result = await connection.stream('resolved', 'CREATE ...', {}, () => undefined, 'WRITE');
+  expect(result).toMatchObject({ sessionCleanupFailed: true, updates: { nodesCreated: 1 } });
+  expect(mock.run).toHaveBeenCalledTimes(1);
+  await connection.close();
+});

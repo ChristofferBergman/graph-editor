@@ -17,7 +17,7 @@ export default defineConfig({
     { name: 'chrome-retina', use: { deviceScaleFactor: 2 } },
   ],
   webServer: {
-    command: 'npm run preview -- --port 4173 --strictPort',
+    command: 'npm run build:browser-tests && npm run preview -- --outDir dist-browser-tests --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: false,
   },

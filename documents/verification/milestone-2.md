@@ -27,7 +27,7 @@ npm run test:browser
 
 ## Manual live acceptance checklist
 
-The user plans to test connections on a new instance. No instance, credentials, or live success was available during this increment. Keep milestone 2 and its live compatibility subtask unchecked until results are recorded. Automated checks above have not verified successful Aura/localhost authentication, actual default-database resolution, server versions, TLS/local-network behavior, or invalid credentials against a real server.
+At delivery, the user planned to test connections on a new instance; no live environment was available to the agent. The roadmap's milestone-2 completion boxes were already checked when milestone-3 work began. The table below still awaits non-secret environment details. The automated evidence above establishes client behavior and does not substitute for live server checks. The checklist describes milestone 2's connection-only increment; Run is now enabled by milestone 3.
 
 1. Run `npm run dev` and open Vite's local URL. Use an Aura and a self-managed localhost target running Neo4j 2025.06+ with Cypher 25. Test the HTTPS deployment/origin separately if applicable.
 2. Choose Connect and enter the target URL/username/password. Leave Database blank. Confirm the dialog closes, status becomes Connected, and the expected actual database, server version, and Cypher 25 appear. No graph should load yet, and Run is disabled.

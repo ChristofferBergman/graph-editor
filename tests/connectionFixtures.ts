@@ -13,6 +13,7 @@ export function fakeDriver(info: DatabaseInfo = { database: 'home', server: 'Neo
     verifyConnectivity: vi.fn(async () => undefined),
     inspect: vi.fn(async () => info),
     withReadSession: async () => { throw new Error('No query operation configured'); },
+    stream: async () => { throw new Error('No query stream configured'); },
     close: vi.fn(async () => undefined),
   };
   return connection;

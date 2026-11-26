@@ -3,7 +3,7 @@ import { ConnectionService } from '../neo4j/ConnectionService';
 import { ConnectionDialog } from '../features/connection/ConnectionDialog';
 import { ConnectionStatus } from '../features/connection/ConnectionStatus';
 import type { ConnectionInput } from '../neo4j/connectionDetails';
-import { emptyWorkspace, scopeWorkspace } from '../state/workspace';
+import { QueryWorkspace, emptyQueryState } from '../state/QueryWorkspace';
 import { WorkspaceShell } from './WorkspaceShell';
 
 const DemoApp = lazy(() => import('./DemoApp'));
@@ -12,10 +12,16 @@ export function App({ connectionService }: { connectionService?: ConnectionServi
   const [service] = useState(() => connectionService ?? new ConnectionService());
   const connection = useSyncExternalStore(service.subscribe, service.getSnapshot);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [workspace, setWorkspace] = useState(() => emptyWorkspace(connection.generation));
-  // Clear during render so old graph entities cannot render under a new scope.
-  const scopedWorkspace = scopeWorkspace(workspace, connection);
-  if (scopedWorkspace !== workspace) setWorkspace(scopedWorkspace);
+  const [queries] = useState(() => new QueryWorkspace(service));
+  const queryState = useSyncExternalStore(queries.subscribe, queries.getSnapshot);
+  // A connection update can render before the controller's subscription runs.
+  const workspace = queryState.connectionGeneration === connection.generation ? queryState : emptyQueryState(connection.generation);
+
+  useEffect(() => {
+    queries.syncConnection();
+    const unsubscribe = service.subscribe(queries.syncConnection);
+    return () => { unsubscribe(); queries.dispose(); };
+  }, [queries, service]);
 
   useEffect(() => {
     const close = () => { void service.dispose(); };
@@ -43,7 +49,7 @@ export function App({ connectionService }: { connectionService?: ConnectionServi
       </header>
       <ConnectionStatus state={connection} onConnect={openConnection} onDisconnect={service.disconnect} />
       {connection.status === 'failed' && !dialogOpen && <div className="connection-failure" role="alert">Connection failed. Open Retry connection to review the error and try again.</div>}
-      <WorkspaceShell connection={connection} workspace={scopedWorkspace} onConnect={openConnection} />
+      <WorkspaceShell connection={connection} workspace={workspace} queries={queries} onConnect={openConnection} />
       {dialogOpen && <ConnectionDialog details={connection.details} pending={pending} problem={connection.problem} onConnect={connect} onCancel={cancelDialog} />}
     </div>
   );

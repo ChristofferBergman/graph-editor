@@ -1,6 +1,7 @@
 import neo4j from 'neo4j-driver';
 import type { Session } from 'neo4j-driver';
 import type { ConnectionInput } from './connectionDetails';
+import type { StatementSummary, RecordConsumer, QueryParameters } from './queryTypes';
 
 export interface DatabaseInfo {
   database: string;
@@ -13,6 +14,7 @@ export interface DriverConnection {
   verifyConnectivity(database?: string): Promise<void>;
   inspect(database?: string): Promise<DatabaseInfo>;
   withReadSession<T>(database: string, work: (session: Session) => Promise<T>): Promise<T>;
+  stream(database: string, text: string, parameters: QueryParameters, consume: RecordConsumer, mode: 'READ' | 'WRITE'): Promise<StatementSummary>;
   close(): Promise<void>;
 }
 
@@ -49,6 +51,26 @@ export const createDriverConnection: DriverFactory = (input) => {
       } finally { await session.close(); }
     },
     withReadSession,
+    stream: async (database, text, parameters, consume, mode) => {
+      const session = driver.session({ database, defaultAccessMode: mode, bookmarkManager: bookmarks, disableAutoCommitRetries: true, fetchSize: 250 });
+      let completion: StatementSummary;
+      try {
+        const result = session.run(text, parameters);
+        for await (const record of result) consume(record);
+        const summary = await result.summary();
+        completion = {
+          updates: Object.fromEntries(Object.entries(summary.counters.updates()).filter(([, count]) => count !== 0)),
+          systemUpdates: summary.counters.systemUpdates(), containsUpdates: summary.counters.containsUpdates(),
+          queryType: summary.queryType, sessionCleanupFailed: false,
+        };
+      } catch (error) {
+        try { await session.close(); } catch { /* Keep the execution error. */ }
+        throw error;
+      }
+      // A final summary confirms success even if session cleanup subsequently fails.
+      try { await session.close(); } catch { completion.sessionCleanupFailed = true; }
+      return completion;
+    },
     close: () => driver.close(),
   };
 };

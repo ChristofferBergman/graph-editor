@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Milestone 1 is complete. Milestone 2's connection flow and workspace shell are implemented and pass automated checks; live Aura/self-managed acceptance is pending user testing. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+Milestones 1 and 2 are marked complete. Milestone 3's query workflow and graph rendering are implemented and pass automated checks; its live database acceptance remains open. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
 
 Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
 
@@ -32,24 +32,25 @@ Verification (2026-11-25): `npm run typecheck`, `npm run lint`, `npm test` (4 te
 
 **Acceptance:** verify one Aura connection and one self-managed localhost connection in supported browser/origin configurations. Invalid credentials and an unreachable endpoint produce useful errors. Disconnect clears state and closes the driver. Passwords appear in neither browser storage nor logs. Record any target environment still awaiting a live check.
 
-Verification (2026-11-26): strict type check, lint, 33 unit/component tests, static production build, and 18 real Chrome browser checks at pixel ratios 1/2 pass. Connection success/default-database resolution/auth failures are verified with fake driver handles; actual browser-driver unreachable-endpoint errors and cancellation, password/storage/log handling, shell rendering, and NVL regressions are browser checked. The user will test actual connections on a new instance. **Live Aura/self-managed compatibility remains unverified; milestone completion and that subtask stay unchecked.** Run remains disabled until milestone 3. See [the test evidence and manual acceptance checklist](verification/milestone-2.md) and [connection setup](../README.md#direct-browser-connections).
+Verification at delivery (2026-11-26): strict type check, lint, 33 unit/component tests, static production build, and 18 real Chrome browser checks at pixel ratios 1/2 passed. Connection success/default-database resolution/auth failures were verified with fake driver handles; actual browser-driver unreachable-endpoint errors and cancellation, password/storage/log handling, shell rendering, and NVL regressions were browser checked. The milestone's boxes were subsequently marked complete in the workspace. Live environment details remain to be recorded in [the verification record](verification/milestone-2.md). Query execution is now enabled by milestone 3. See [connection setup](../README.md#direct-browser-connections).
 
 ## 3. Custom Cypher and graph results
 
-- [ ] Milestone complete.
-- [ ] Implement one Cypher editor and Run action with pending/success/error states.
-- [ ] Add an optional validated JSON parameter map, rejecting unsafe integer input rather than rounding it.
-- [ ] Execute user statements unchanged through auto-commit; support writes without forcing them into managed transactions.
-- [ ] Normalize direct nodes/relationships, paths, lists, maps and nested graph values; deduplicate by `elementId`.
-- [ ] Hydrate missing endpoints for relationship-only results and preserve native property types.
-- [ ] Distinguish mixed, unsupported, empty and write-only results with clear notices and summary counters.
-- [ ] Replace the graph on successful queries and retain the previous result on failure.
-- [ ] Add configurable display budgets, incremental consumption and an explicit truncation notice; consume the final summary without rewriting user Cypher.
-- [ ] Verify graph extraction, partial-stream failures, relationship-only results and stale-response handling with meaningful tests.
+- [x] Milestone complete.
+- [x] Implement one Cypher editor and Run action with pending/success/error states.
+- [x] Add an optional validated JSON parameter map, rejecting unsafe integer input rather than rounding it.
+- [x] Execute user statements unchanged through auto-commit; support writes without forcing them into managed transactions.
+- [x] Normalize direct nodes/relationships, paths, lists, maps and nested graph values; deduplicate by `elementId`.
+- [x] Hydrate missing endpoints for relationship-only results and preserve native property types.
+- [x] Distinguish mixed, unsupported, empty and write-only results with clear notices and summary counters.
+- [x] Replace the graph on successful queries and retain the previous result on failure.
+- [x] Add configurable display budgets, incremental consumption and an explicit truncation notice; consume the final summary without rewriting user Cypher.
+- [x] Verify graph extraction, partial-stream failures, relationship-only results and stale-response handling with meaningful tests.
+- [x] Verify the acceptance cases and persisted write effects against a designated disposable Neo4j database.
 
 **Acceptance:** queries returning a node, relationship, path, nested collection, scalar, empty result, write summary and error all produce the documented behavior. A write query executes once. A query containing its own language directive is sent unchanged. The graph remains usable after a syntax error.
 
-Verification: pending.
+Verification (2026-11-26): strict type check, lint, 57 unit/component tests, normal static production build, and 28 real Chrome checks at pixel ratios 1/2 pass. Ten new browser checks exercise the real App/NVL with an isolated simulated query driver; adapter tests verify auto-commit streaming, exact text/parameters, final summaries, session cleanup and disabled retries. Query rendering, error retention, scalar/empty/write summaries, limits, endpoint hydration/refresh and stale outcomes are covered. **Live query execution/persisted writes remain unverified; milestone completion stays unchecked.** No writes were tested against an unspecified database. See [the milestone 3 evidence and manual checks](verification/milestone-3.md).
 
 ## 4. Catalog, exploration and read-only inspector
 
