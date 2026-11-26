@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { useImperativeHandle } from 'react';
+import type { Ref } from 'react';
+import type { NVL } from '@neo4j-nvl/base';
+import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { emptyWorkspace } from '../../state/workspace';
+import { GraphCanvas } from './GraphCanvas';
+
+const mock = vi.hoisted(() => ({
+  render: vi.fn<(props: InteractiveNvlWrapperProps) => void>(),
+  nvl: { fit: vi.fn(), setZoom: vi.fn(), getScale: () => 1 },
+}));
+// Only the viewport policy is tested here; real NVL gestures run in Chrome.
+vi.mock('@neo4j-nvl/react', () => ({
+  InteractiveNvlWrapper: ({ ref, ...props }: InteractiveNvlWrapperProps & { ref: Ref<Pick<NVL, 'fit' | 'setZoom' | 'getScale'>> }) => {
+    useImperativeHandle(ref, () => mock.nvl);
+    mock.render(props);
+    return null;
+  },
+}));
+let frames: Map<number, FrameRequestCallback>;
+beforeEach(() => {
+  vi.clearAllMocks();
+  frames = new Map();
+  let nextFrame = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++nextFrame, callback); return nextFrame; });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function setup() {
+  const workspace = { ...emptyWorkspace(1), nodes: new Map([['a', { elementId: 'a', labels: ['Person'], properties: {} }]]) };
+  return render(<GraphCanvas connected onConnect={vi.fn()} workspace={workspace} onSelect={vi.fn()} />);
+}
+function callbacks() {
+  const props = mock.render.mock.lastCall?.[0];
+  if (!props) throw new Error('NVL was not rendered');
+  return props;
+}
+function finishLayout() { act(() => { callbacks().nvlCallbacks?.onLayoutDone?.(); }); }
+function flushFrames() {
+  act(() => {
+    const pending = [...frames.values()]; frames.clear();
+    pending.forEach((callback) => callback(0));
+  });
+}
+
+it('fits the initial graph once, even when the force layout finishes repeatedly', () => {
+  setup();
+  finishLayout(); finishLayout(); flushFrames();
+  expect(mock.nvl.fit).toHaveBeenCalledExactlyOnceWith(['node:a'], { animated: false });
+  expect(screen.getByTestId('workspace-canvas').getAttribute('aria-busy')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  finishLayout(); flushFrames();
+  expect(mock.nvl.setZoom).toHaveBeenCalledWith(1.25);
+  expect(mock.nvl.fit).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Fit graph' }));
+  expect(mock.nvl.fit).toHaveBeenCalledTimes(2);
+});
+
+it.each(['Zoom in', 'wheel', 'pan', 'drag', 'Fit graph'])('respects %s before a queued initial fit', (action) => {
+  setup(); finishLayout();
+  const mouse = callbacks().mouseEventCallbacks;
+  act(() => {
+    if (action === 'wheel' && typeof mouse?.onZoomAndPan === 'function') mouse.onZoomAndPan(1.2, 0, 0, new WheelEvent('wheel'));
+    else if (action === 'pan' && typeof mouse?.onPan === 'function') mouse.onPan({ x: 20, y: 30 }, new MouseEvent('mousemove'));
+    else if (action === 'drag' && typeof mouse?.onDrag === 'function') mouse.onDrag([{ id: 'node:a' }], new MouseEvent('mousemove'));
+    else fireEvent.click(screen.getByRole('button', { name: action }));
+  });
+  flushFrames(); finishLayout(); flushFrames();
+  expect(mock.nvl.fit).toHaveBeenCalledTimes(action === 'Fit graph' ? 1 : 0);
+  expect(screen.getByTestId('workspace-canvas').getAttribute('aria-busy')).toBe('false');
+});
+
+it('cancels a queued fit when the query result is removed', () => {
+  const view = setup(); finishLayout();
+  view.unmount(); flushFrames();
+  expect(mock.nvl.fit).not.toHaveBeenCalled();
+});

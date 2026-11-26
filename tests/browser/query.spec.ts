@@ -42,6 +42,48 @@ test('renders nested graph results in real NVL and preserves them after syntax/p
   await page.screenshot({ path: test.info().outputPath('query-graph.png') });
 });
 
+test('keeps user zoom after wheel zoom, pan and node drag, with Fit graph still available', async ({ page }) => {
+  await run(page, 'MATCH (n) RETURN n LIMIT 6');
+  const canvas = page.getByTestId('workspace-canvas');
+  const stage = await canvas.boundingBox();
+  if (!stage) throw new Error('Missing graph canvas');
+  const initialScale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(initialScale * 0.8, 6);
+  const zoomedOut = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await page.mouse.wheel(0, -120);
+  await expect.poll(() => page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeGreaterThan(zoomedOut);
+  const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  // Pan empty canvas before dragging a real node body.
+  const beforePan = await page.evaluate(() => window.__Nvl_dumpNodes('workspace')[0]);
+  if (!beforePan) throw new Error('Missing graph node');
+  await page.mouse.move(stage.x + 30, stage.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + 100, stage.y + 70, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace')[0]?.clientPosition.x)).toBeCloseTo(beforePan.clientPosition.x + 70, 1);
+  const node = await page.evaluate(() => window.__Nvl_dumpNodes('workspace')[0]);
+  if (!node) throw new Error('Missing graph node');
+  await page.mouse.move(stage.x + node.clientPosition.x, stage.y + node.clientPosition.y);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + node.clientPosition.x + 100, stage.y + node.clientPosition.y + 60, { steps: 15 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace')[0]?.clientPosition.x)).toBeCloseTo(node.clientPosition.x + 100, 1);
+  const scales = await page.evaluate(() => new Promise<number[]>((resolve) => {
+    const samples: number[] = [];
+    function sample() {
+      samples.push(window.__Nvl_getZoomLevel('workspace'));
+      if (samples.length === 90) resolve(samples);
+      else requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  }));
+  for (const value of scales) expect(value).toBeCloseTo(scale, 6);
+  await page.getByRole('button', { name: 'Fit graph', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_getNodesOnScreen('workspace').nodes.length)).toBe(6);
+});
+
 test('shows scalar, empty and write-only outcomes as successful and clears the graph', async ({ page }) => {
   await run(page, 'MATCH (n) RETURN n');
   await run(page, 'RETURN 42 AS answer');

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NVL, NvlOptions } from '@neo4j-nvl/base';
 import { InteractiveNvlWrapper } from '@neo4j-nvl/react';
 import { OutlinedButton } from '@neo4j-ndl/react/outlined-button';
@@ -13,16 +13,39 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect }: {
   connected: boolean; onConnect: () => void; workspace: WorkspaceState; onSelect: (selection: WorkspaceState['selection']) => void;
 }) {
   const nvl = useRef<NVL>(null);
+  const initialFit = useRef(true);
+  const fitFrame = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(workspace.nodes.size === 0);
   const { nodes, relationships } = useMemo(() => visualizeGraph(workspace, workspace.selection), [workspace]);
+  useEffect(() => () => {
+    if (fitFrame.current !== null) cancelAnimationFrame(fitFrame.current);
+    fitFrame.current = null;
+  }, []);
+  function takeControl() {
+    initialFit.current = false;
+  }
+  function onLayoutDone() {
+    if (!initialFit.current) { setReady(true); return; }
+    if (fitFrame.current !== null) return;
+    fitFrame.current = requestAnimationFrame(() => {
+      fitFrame.current = null;
+      if (initialFit.current && nvl.current) {
+        initialFit.current = false;
+        // Fit once, without an animation that could compete with the next gesture.
+        nvl.current.fit(nodes.map((node) => node.id), { animated: false });
+      }
+      setReady(true);
+    });
+  }
   const callbacks = {
-    onPan: true, onZoomAndPan: true, onDrag: true,
+    onPan: takeControl, onZoomAndPan: takeControl, onDrag: takeControl,
     onNodeClick: (node: { id: string }) => onSelect({ kind: 'node', elementId: node.id.slice('node:'.length) }),
     onRelationshipClick: (relationship: { id: string }) => onSelect({ kind: 'relationship', elementId: relationship.id.slice('relationship:'.length) }),
     onCanvasClick: () => onSelect(null),
   };
   function zoom(factor: number) {
+    takeControl();
     if (nvl.current) nvl.current.setZoom(nvl.current.getScale() * factor);
   }
   return <section className="canvas-panel" aria-label="Graph workspace">
@@ -30,8 +53,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect }: {
     <div className="empty-graph-stage" data-testid="workspace-canvas" aria-busy={!ready}>
       <InteractiveNvlWrapper ref={nvl} nodes={nodes} rels={relationships} nvlOptions={options}
         mouseEventCallbacks={callbacks} interactionOptions={interactions}
-        nvlCallbacks={{ onLayoutDone: () => { requestAnimationFrame(() => nvl.current?.fit(nodes.map((node) => node.id))); },
-          onZoomTransitionDone: () => setReady(true) }}
+        nvlCallbacks={{ onLayoutDone }}
         onInitializationError={(cause) => { setError(String(cause)); setReady(true); }} />
       {nodes.length === 0 && <div className="canvas-empty">
         <span className="empty-graph-symbol" aria-hidden="true">◉</span>
@@ -42,7 +64,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect }: {
       <div className="graph-controls" role="group" aria-label="Graph view controls">
         <OutlinedButton size="small" htmlAttributes={{ 'aria-label': 'Zoom in' }} onClick={() => zoom(1.25)}>+</OutlinedButton>
         <OutlinedButton size="small" htmlAttributes={{ 'aria-label': 'Zoom out' }} onClick={() => zoom(0.8)}>−</OutlinedButton>
-        <OutlinedButton size="small" isDisabled={nodes.length === 0} onClick={() => nvl.current?.fit(nodes.map((node) => node.id))}>Fit graph</OutlinedButton>
+        <OutlinedButton size="small" isDisabled={nodes.length === 0} onClick={() => { takeControl(); nvl.current?.fit(nodes.map((node) => node.id), { animated: false }); }}>Fit graph</OutlinedButton>
       </div>
     </div>
     {error && <p role="alert">Graph error: {error}</p>}
