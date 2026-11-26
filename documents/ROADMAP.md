@@ -22,7 +22,6 @@ Verification (2026-11-25): `npm run typecheck`, `npm run lint`, `npm test` (4 te
 ## 2. Connection and application shell
 
 - [ ] Milestone complete.
-- [ ] Verify the Neo4j 2025.06+ / Cypher 25 assumption against actual Aura and self-managed target environments; record tested server/driver versions and language availability.
 - [ ] Implement the connection dialog with URL, optional database, username and password.
 - [ ] Add driver/session ownership, connectivity verification, resolved database tracking, disconnect/reconnect and cleanup.
 - [ ] Build the single-workspace shell: left catalog panel, query editor, NVL canvas and right inspector/style panel.
