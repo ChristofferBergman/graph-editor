@@ -1,16 +1,50 @@
-import { useState } from 'react';
-import { ReadOnlyTag } from '@neo4j-ndl/react/read-only-tag';
-import { GraphSpike } from '../features/graph/GraphSpike';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { ConnectionService } from '../neo4j/ConnectionService';
+import { ConnectionDialog } from '../features/connection/ConnectionDialog';
+import { ConnectionStatus } from '../features/connection/ConnectionStatus';
+import type { ConnectionInput } from '../neo4j/connectionDetails';
+import { emptyWorkspace, scopeWorkspace } from '../state/workspace';
+import { WorkspaceShell } from './WorkspaceShell';
 
-export function App() {
-  const [generation, setGeneration] = useState(0);
+const DemoApp = lazy(() => import('./DemoApp'));
+
+export function App({ connectionService }: { connectionService?: ConnectionService }) {
+  const [service] = useState(() => connectionService ?? new ConnectionService());
+  const connection = useSyncExternalStore(service.subscribe, service.getSnapshot);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [workspace, setWorkspace] = useState(() => emptyWorkspace(connection.generation));
+  // Clear during render so old graph entities cannot render under a new scope.
+  const scopedWorkspace = scopeWorkspace(workspace, connection);
+  if (scopedWorkspace !== workspace) setWorkspace(scopedWorkspace);
+
+  useEffect(() => {
+    const close = () => { void service.dispose(); };
+    window.addEventListener('pagehide', close);
+    return () => { window.removeEventListener('pagehide', close); close(); };
+  }, [service]);
+
+  const pending = connection.status === 'connecting';
+  const openConnection = () => setDialogOpen(true);
+  const cancelDialog = () => {
+    if (pending) service.disconnect();
+    setDialogOpen(false);
+  };
+  const connect = (input: ConnectionInput) => {
+    void service.connect(input).then((connected) => { if (connected) setDialogOpen(false); });
+  };
+  if (new URLSearchParams(window.location.search).has('demo')) {
+    return <Suspense fallback={<p>Loading gesture demo…</p>}><DemoApp /></Suspense>;
+  }
   return (
-    <div className="app">
+    <div className="app editor-app">
       <header className="app-header">
         <div className="brand"><span className="brand-symbol" aria-hidden="true">◉</span><h1>Neo4j <span>Visual Editor</span></h1></div>
-        <ReadOnlyTag size="small" color="3">Local demo · no database connected</ReadOnlyTag>
+        <a className="demo-link" href="?demo">Gesture demo</a>
       </header>
-      <GraphSpike key={generation} onReset={() => setGeneration((value) => value + 1)} />
+      <ConnectionStatus state={connection} onConnect={openConnection} onDisconnect={service.disconnect} />
+      {connection.status === 'failed' && !dialogOpen && <div className="connection-failure" role="alert">Connection failed. Open Retry connection to review the error and try again.</div>}
+      <WorkspaceShell connection={connection} workspace={scopedWorkspace} onConnect={openConnection} />
+      {dialogOpen && <ConnectionDialog details={connection.details} pending={pending} problem={connection.problem} onConnect={connect} onCancel={cancelDialog} />}
     </div>
   );
 }

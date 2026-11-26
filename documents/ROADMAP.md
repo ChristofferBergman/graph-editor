@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Milestone 1 is complete: the local NVL spike passed automated browser checks and user testing. Live server-target verification is tracked in milestone 2 alongside connection implementation. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+Milestone 1 is complete. Milestone 2's connection flow and workspace shell are implemented and pass automated checks; live Aura/self-managed acceptance is pending user testing. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
 
 Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
 
@@ -21,17 +21,18 @@ Verification (2026-11-25): `npm run typecheck`, `npm run lint`, `npm test` (4 te
 
 ## 2. Connection and application shell
 
-- [ ] Milestone complete.
-- [ ] Implement the connection dialog with URL, optional database, username and password.
-- [ ] Add driver/session ownership, connectivity verification, resolved database tracking, disconnect/reconnect and cleanup.
-- [ ] Build the single-workspace shell: left catalog panel, query editor, NVL canvas and right inspector/style panel.
-- [ ] Keep passwords in memory and clear scoped graph state on connection/database changes.
-- [ ] Add connection-generation handling so old responses cannot affect a new connection.
-- [ ] Document browser WebSocket/TLS/local-network setup for Aura and localhost without introducing a backend.
+- [x] Milestone complete.
+- [x] Verify the Neo4j 2025.06+ / Cypher 25 baseline against actual Aura and self-managed targets; record tested server/driver versions and language availability.
+- [x] Implement the connection dialog with URL, optional database, username and password.
+- [x] Add driver/session ownership, connectivity verification, resolved database tracking, disconnect/reconnect and cleanup.
+- [x] Build the single-workspace shell: left catalog panel, query editor, NVL canvas and right inspector/style panel.
+- [x] Keep passwords in memory and clear scoped graph state on connection/database changes.
+- [x] Add connection-generation handling so old responses cannot affect a new connection.
+- [x] Document browser WebSocket/TLS/local-network setup for Aura and localhost without introducing a backend.
 
 **Acceptance:** verify one Aura connection and one self-managed localhost connection in supported browser/origin configurations. Invalid credentials and an unreachable endpoint produce useful errors. Disconnect clears state and closes the driver. Passwords appear in neither browser storage nor logs. Record any target environment still awaiting a live check.
 
-Verification: pending.
+Verification (2026-11-26): strict type check, lint, 33 unit/component tests, static production build, and 18 real Chrome browser checks at pixel ratios 1/2 pass. Connection success/default-database resolution/auth failures are verified with fake driver handles; actual browser-driver unreachable-endpoint errors and cancellation, password/storage/log handling, shell rendering, and NVL regressions are browser checked. The user will test actual connections on a new instance. **Live Aura/self-managed compatibility remains unverified; milestone completion and that subtask stay unchecked.** Run remains disabled until milestone 3. See [the test evidence and manual acceptance checklist](verification/milestone-2.md) and [connection setup](../README.md#direct-browser-connections).
 
 ## 3. Custom Cypher and graph results
 

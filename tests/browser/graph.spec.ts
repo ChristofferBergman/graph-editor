@@ -36,7 +36,7 @@ async function startDrawing(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?demo');
   await expect.poll(() => page.evaluate(() => typeof window.__Nvl_dumpNodes)).toBe('function');
   await expect.poll(async () => (await graphNodes(page)).length).toBe(2);
   await expect(page.getByRole('alert')).toHaveCount(0);

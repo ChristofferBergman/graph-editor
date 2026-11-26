@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+
+test('opens one empty workspace with catalog, editor, inspector and a real NVL canvas', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Cypher query')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Graph workspace', exact: true })).toHaveCount(1);
+  await expect(page.getByLabel('Database catalog')).toBeVisible();
+  await expect(page.getByLabel('Inspector and appearance')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => typeof window.__Nvl_dumpNodes)).toBe('function');
+  expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace'))).toHaveLength(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('workspace.png') });
+});
+
+test('connection dialog supports keyboard dismissal, validates URLs and clears passwords', async ({ page }) => {
+  await page.goto('/');
+  const connect = page.getByRole('button', { name: 'Connect', exact: true });
+  await connect.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Password')).toHaveAttribute('type', 'password');
+  await page.screenshot({ path: test.info().outputPath('connection-dialog.png') });
+  await dialog.getByLabel('Connection URL').fill('https://example.com');
+  await dialog.getByLabel('Password').fill('fixture-secret');
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Use a neo4j:// or bolt:// URL');
+  await expect(dialog.getByLabel('Password')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(connect).toBeFocused();
+  await connect.click();
+  await expect(page.getByLabel('Password')).toHaveValue('');
+});
+
+test('an unreachable endpoint surfaces a driver error without persisting or logging the password', async ({ page }) => {
+  const logs: string[] = [];
+  page.on('console', (message) => logs.push(message.text()));
+  page.on('pageerror', (error) => logs.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Connection URL').fill('bolt://127.0.0.1:1');
+  await dialog.getByLabel('Password').fill('fixture-secret');
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Connection failed', { timeout: 20_000 });
+  await expect(dialog.getByRole('alert')).toContainText('ServiceUnavailable');
+  await expect(dialog.getByLabel('Password')).toHaveValue('');
+  expect(await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))).toEqual({ local: {}, session: {} });
+  expect(logs.join('\n')).not.toContain('fixture-secret');
+  await page.screenshot({ path: test.info().outputPath('connection-failure.png') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('cancels a real driver handshake and reopens with a blank password', async ({ page }) => {
+  // Hold only the WebSocket transport. No Neo4j server is being simulated here.
+  await page.routeWebSocket('ws://127.0.0.1:17687/**', () => undefined);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Connection URL').fill('bolt://127.0.0.1:17687');
+  await dialog.getByLabel('Password').fill('fixture-secret');
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Cancel connection', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel connection', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Disconnected');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByLabel('Password')).toHaveValue('');
+});

@@ -6,7 +6,7 @@ import '@neo4j-ndl/base/lib/neo4j-ds-styles.css';
 import { App } from './app/App';
 import './app/styles.css';
 
-const { neutral, primary } = tokens.theme.light.color;
+const { neutral, primary, success, danger } = tokens.theme.light.color;
 const variables = {
   surface: neutral.bg.default,
   canvas: neutral.bg.weak,
@@ -14,6 +14,8 @@ const variables = {
   muted: neutral.text.weak,
   border: neutral.border.weak,
   accent: primary.text,
+  success: success.text,
+  danger: danger.text,
   'space-8': tokens.space[8],
   'space-16': tokens.space[16],
   'space-24': tokens.space[24],

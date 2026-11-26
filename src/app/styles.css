@@ -38,3 +38,40 @@ p { line-height: 1.6; }
 .demo-note p { margin: var(--space-8) 0 var(--space-16); }
 footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 @media (max-width: 1000px) { .spike { padding: var(--space-16); } .workspace { grid-template-columns: minmax(0, 1fr) 260px; } .details { padding: var(--space-16); } .app-header { padding: 0 var(--space-16); } }
+.header-actions, .connection-actions { display: flex; align-items: center; gap: var(--space-8); }
+.demo-link { color: var(--accent); font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; }
+.connection-status { min-height: 58px; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.connection-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: .875rem; min-width: 0; }
+.connection-target { color: var(--muted); overflow-wrap: anywhere; }
+.connection-dot { display: inline-block; flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.connection-dot.connected { background: var(--success); }
+.connection-dot.connecting { background: var(--accent); }
+.connection-dot.failed { background: var(--danger); }
+.editor-shell { display: grid; grid-template-columns: 240px minmax(260px, 1fr) 272px; min-height: calc(100dvh - 130px); background: var(--surface); }
+.editor-shell h2 { font-size: 1rem; line-height: 1.5; }
+.catalog-panel, .inspector-panel { padding: 24px; font-size: .875rem; }
+.catalog-panel { border-right: 1px solid var(--border); }
+.inspector-panel { border-left: 1px solid var(--border); }
+.catalog-panel section, .inspector-panel section + section { margin-top: 32px; }
+.catalog-panel h3, .inspector-panel h3 { font-size: .875rem; margin-bottom: 12px; }
+.catalog-panel p, .inspector-panel p { color: var(--muted); margin-top: 12px; }
+.database-info { padding-top: 24px; border-top: 1px solid var(--border); }
+.database-info dl { margin: 16px 0 0; }
+.database-info dt { color: var(--muted); margin-top: 12px; }
+.database-info dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.query-and-graph { min-width: 0; display: flex; flex-direction: column; }
+.query-panel { padding: 16px 24px; border-bottom: 1px solid var(--border); }
+.query-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.query-panel textarea { font: .875rem/1.6 'Fira Code', monospace; resize: vertical; min-height: 82px; }
+.query-panel p { color: var(--muted); font-size: .875rem; margin-top: 8px; }
+.canvas-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.empty-graph-stage { width: 100%; height: max(440px, calc(100dvh - 390px)); position: relative; flex: 1; background: var(--canvas); }
+.canvas-empty { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: min(340px, 85%); }
+.canvas-empty p { color: var(--muted); font-size: .875rem; margin: 12px 0 20px; }
+.empty-graph-symbol { display: block; font-size: 48px; color: var(--accent); margin-bottom: 16px; }
+.connection-fields { display: flex; flex-direction: column; gap: 20px; }
+.connection-note { font-size: .875rem; color: var(--muted); }
+.form-error, .connection-failure { color: var(--danger); font-size: .875rem; }
+.connection-failure { padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.error-code { font-family: monospace; overflow-wrap: anywhere; margin: 8px 0; }
+@media (max-width: 1100px) { .editor-shell { grid-template-columns: 192px minmax(260px, 1fr) 220px; } .catalog-panel, .inspector-panel { padding: 16px; } }
