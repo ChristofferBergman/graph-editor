@@ -30,9 +30,11 @@ Verification (2026-11-25): `npm run typecheck`, `npm run lint`, `npm test` (4 te
 - [x] Add connection-generation handling so old responses cannot affect a new connection.
 - [x] Document browser WebSocket/TLS/local-network setup for Aura and localhost without introducing a backend.
 
-**Acceptance:** verify one Aura connection and one self-managed localhost connection in supported browser/origin configurations. Invalid credentials and an unreachable endpoint produce useful errors. Disconnect clears state and closes the driver. Passwords appear in neither browser storage nor logs. Record any target environment still awaiting a live check.
+**Acceptance:** verify one Aura connection and one self-managed localhost connection in supported browser/origin configurations. Invalid credentials and an unreachable endpoint produce useful errors. Disconnect clears state and closes the driver. Passwords appear in neither app-managed local/session storage nor logs; the browser password manager may save credentials according to user settings. Record any target environment still awaiting a live check.
 
 Verification at delivery (2026-11-26): strict type check, lint, 33 unit/component tests, static production build, and 18 real Chrome browser checks at pixel ratios 1/2 passed. Connection success/default-database resolution/auth failures were verified with fake driver handles; actual browser-driver unreachable-endpoint errors and cancellation, password/storage/log handling, shell rendering, and NVL regressions were browser checked. The milestone's boxes were subsequently marked complete in the workspace. Live environment details remain to be recorded in [the verification record](verification/milestone-2.md). Query execution is now enabled by milestone 3. See [connection setup](../README.md#direct-browser-connections).
+
+Connection follow-up (2026-11-27): remember the last validated submitted URL/database in versioned browser local storage, excluding usernames and secrets, and restore them without autoconnect. The login form now supports native autofill and offers verified credentials to the browser-managed password store where supported; failed/cancelled attempts do not call the store API. Type check, lint, 130 unit/component tests, production build and 74 real Chrome checks at pixel ratios 1/2 pass. The browser controls prompts and consent. The earlier “no browser storage” acceptance applies to app-managed credential storage; browser-vault saving is now explicitly requested. See [verification and manual password-manager checks](verification/connection-preferences.md).
 
 ## 3. Custom Cypher and graph results
 
@@ -63,12 +65,16 @@ Verification (2026-11-26): strict type check, lint, 57 unit/component tests, nor
 - [x] Add node Expand by menu and double-click, merging incoming/outgoing neighbors and edges.
 - [x] Implement both “Show all relationships” scopes using only visible IDs and `elementId` queries.
 - [x] Implement Dismiss for nodes and relationships, with no database writes.
-- [x] Add bounded exploration with lookahead and a way to request more; keep existing layout positions stable.
+- [x] Add bounded node expansion with lookahead and a way to request more; reveal all relationships between visible nodes without paging or display caps, using existing positions as the starting state for live forces and preserving the camera.
 - [x] Verify the generated metadata, label sample, expand and reveal queries and acceptance cases against a designated live Neo4j test database.
 
 **Acceptance:** expand handles incoming/outgoing edges, self-loops and parallel edges without duplicates. Canvas reveal never adds outside nodes. Node reveal adds only edges incident to that node with visible endpoints. Dismissed data still exists when queried again. A late expansion cannot undo a later dismissal.
 
 Verification (2026-11-26): type check, lint, 80 unit/component tests, static production build and 38 real Chrome checks pass at pixel ratios 1/2. Sixteen new unit/component tests cover metadata races/errors, native property display, generated read contracts, direction/self-loops/parallel edges, paging, atomic budget merges, dismissal and stale responses. Eight new browser checks use the real App/Needle/NVL under React Strict Mode with an isolated simulated driver, proving catalog refresh/sample/color consistency, inspection, context targets/keyboard close, both reveal scopes, paging, budgets, stable positions/zoom and dismissal during an in-flight expansion. No live Neo4j instance was supplied; milestone completion remains unchecked until those generated queries and acceptance cases pass against Neo4j. See [evidence and the manual checklist](verification/milestone-4.md).
+
+Visible-relationship follow-up (2026-11-27): both Show all relationships scopes now load every matching edge between visible nodes in one action, bypassing the query page, extraction cap and exploration display budgets. Scope checks, deduplication, failed-read preservation and stale-response guards remain in effect. Expand retains its paging because it can introduce new nodes. Type check, lint, 139 unit/component tests, production build and 84 Chrome checks have passing results at pixel ratios 1/2 across full regression and targeted exploration runs. See [follow-up evidence](verification/milestone-4.md#complete-visible-relationship-reveal-follow-up-2026-11-27); live generated-read acceptance remains pending.
+
+Live-force follow-up (2026-11-27): remove settlement/creation pins and repeated position overrides. Dragging moves connected neighbors; release returns nodes to the simulation. Show all relationships and other topology changes reheat forces while preserving the camera. Drawing pauses forces only for its previews and resumes on completion/cancel. Node drop coordinates seed initial placement once. Type check, lint, 140 unit/component tests, production build and all 86 normal/Retina Chrome checks pass, plus targeted initial-seed verification. This supersedes earlier fixed world-position expectations; [evidence](verification/milestone-4.md#live-force-layout-follow-up-2026-11-27). Live database acceptance remains separate.
 
 ## 5. Visual node and relationship creation
 
@@ -90,20 +96,24 @@ Verification (2026-11-27): type check, lint, 94 unit/component tests, production
 ## 6. Editable inspector, autocomplete and deletion
 
 - [ ] Milestone complete.
-- [ ] Add local inspector drafts, Save/Cancel, pending state, validation and dirty-draft navigation handling.
-- [ ] Add/remove node labels with no rename action.
-- [ ] Rename a selected relationship's type atomically, preserving direction, endpoints and properties; reconcile any changed `elementId`.
-- [ ] Add case-insensitive prefix autocomplete for label addition and type replacement, retaining exact names and allowing new names.
-- [ ] Implement string, boolean, signed 64-bit integer and float editors on both nodes and relationships.
-- [ ] Add/remove/edit properties through explicit deltas; preserve unsupported property types and unrelated fields.
-- [ ] Handle missing entities, observed edit conflicts, constraint failures and authorization errors while preserving failed drafts.
-- [ ] Add Delete in both entity context menus and inspector with an explicit confirmation.
-- [ ] Implement node `DETACH DELETE` and relationship `DELETE`, reconciling only affected entities after commit.
-- [ ] Refresh metadata after successful name changes/creation/deletion as appropriate.
+- [x] Add local inspector drafts, Save/Cancel, pending state, validation and dirty-draft navigation handling.
+- [x] Add/remove node labels with no rename action.
+- [x] Rename a selected relationship's type atomically, preserving direction, endpoints and properties; reconcile any changed `elementId`.
+- [x] Add case-insensitive prefix autocomplete for label addition and type replacement, retaining exact names and allowing new names.
+- [x] Implement string, boolean, signed 64-bit integer and float editors on both nodes and relationships.
+- [x] Add/remove/edit properties through explicit deltas; preserve unsupported property types and unrelated fields.
+- [x] Handle missing entities, observed edit conflicts, constraint failures and authorization errors while preserving failed drafts.
+- [x] Add Delete in both entity context menus and inspector with an explicit confirmation.
+- [x] Implement node `DETACH DELETE` and relationship `DELETE`, reconciling only affected entities after commit.
+- [x] Refresh metadata after successful name changes/creation/deletion as appropriate.
+
+- [ ] Verify persisted edits, native-value preservation, replacement rollback and hidden-edge deletion against a designated disposable Neo4j database.
 
 **Acceptance:** verify integer limits without precision loss; distinguish missing, blank, zero and false; save one property without altering an existing datetime/point/list. Suggestions match prefixes regardless of case, work by keyboard, and allow a new case-sensitive name. Type replacement affects one relationship only and rolls back completely on failure. Deleting a node removes hidden incident edges but preserves all neighbor nodes; deleting an edge preserves endpoints. Dismiss remains a view-only operation.
 
-Verification: pending.
+Verification (2026-11-27): type check, lint, 121 unit/component tests, static production build and 70 real Chrome checks at pixel ratios 1/2 pass. Twenty-seven new unit/component tests and sixteen browser checks cover local drafts, exact primitive values/deltas, unsupported preservation, prefix/keyboard/case-distinct autocomplete, dirty navigation, conflict/failure retention, atomic-operation contracts, relationship identity reconciliation, confirmed deletion, metadata refresh and no-retry uncertain outcomes. Browser checks use the real App/Needle/NVL with an isolated simulated driver; no live Neo4j instance was supplied or written to. Client feature boxes reflect that verified implementation; overall completion remains unchecked pending live persisted-effect/rollback acceptance. See [evidence and the live checklist](verification/milestone-6.md).
+
+Interaction follow-up (2026-11-27): Enter accepts typed label/type names without an extra selection click, while the full inspector keeps them as a draft. Double-clicking a relationship opens a focused type picker with case-insensitive prefix suggestions; Enter saves just that type, Escape cancels, and failed saves retain the name. Invalid properties show inline errors immediately; Save focuses/scrolls to the first invalid control. Type check, lint, 135 unit/component tests, production build and 80 real Chrome checks at pixel ratios 1/2 pass. [Evidence and screenshots](verification/milestone-6.md#interaction-follow-up-2026-11-27). Existing live acceptance remains pending.
 
 ## 7. Appearance editor and local preferences
 

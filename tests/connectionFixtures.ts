@@ -14,6 +14,7 @@ export function fakeDriver(info: DatabaseInfo = { database: 'home', server: 'Neo
     inspect: vi.fn(async () => info),
     withReadSession: async () => { throw new Error('No query operation configured'); },
     stream: async () => { throw new Error('No query stream configured'); },
+    mutate: async () => { throw new Error('No mutation configured'); },
     close: vi.fn(async () => undefined),
   };
   return connection;

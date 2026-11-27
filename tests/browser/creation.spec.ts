@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
+declare global { interface Window { __seedPoints: { x: number; y: number }[] } }
+
 const pageErrors = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => { const errors: string[] = []; pageErrors.set(page, errors); page.on('pageerror', (error) => errors.push(error.message)); });
 test.afterEach(({ page }) => { expect(pageErrors.get(page)).toEqual([]); });
@@ -18,6 +20,7 @@ async function run(page: Page) {
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
   await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
 }
 async function bounds(page: Page) {
   const rect = await page.getByTestId('workspace-canvas').boundingBox();
@@ -31,6 +34,7 @@ async function point(page: Page, id: string, margin = false) {
   return { x: rect.x + node.clientPosition.x + (margin ? ((node.size ?? 32) + 4) * scale : 0), y: rect.y + node.clientPosition.y };
 }
 async function draw(page: Page) {
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
   const source = await point(page, 'a', true);
   await page.mouse.move(source.x, source.y); await page.mouse.down();
   await page.mouse.move(source.x + 55, source.y + 50, { steps: 12 });
@@ -49,7 +53,7 @@ async function dismissNotice(page: Page) {
   await page.getByRole('button', { name: 'Dismiss creation notice' }).click();
 }
 
-test('creates unlabeled nodes at the canvas point after zoom/pan and preserves manually moved positions', async ({ page }) => {
+test('creates unlabeled nodes after zoom/pan and lets them respond to later force changes', async ({ page }) => {
   await connect(page, '', false);
   const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -58,22 +62,29 @@ test('creates unlabeled nodes at the canvas point after zoom/pan and preserves m
   await page.mouse.move(rect.x + 15, rect.y + 20); await page.mouse.down();
   await page.mouse.move(rect.x + 65, rect.y + 55, { steps: 10 }); await page.mouse.up();
   const at = { x: rect.x + 170, y: rect.y + rect.height - 120 };
+  await page.evaluate(() => {
+    window.__seedPoints = [];
+    const timer = window.setInterval(() => { const n = window.__Nvl_dumpNodes('workspace').find((n) => n.id === 'node:created-node:1'); if (n) window.__seedPoints.push(n.clientPosition); }, 4);
+    window.setTimeout(() => clearInterval(timer), 2500);
+  });
   await createAt(page, at);
+  await expect.poll(() => page.evaluate((at) => Math.min(...window.__seedPoints.map((point) => Math.hypot(point.x - at.x, point.y - at.y))), { x: at.x - rect.x, y: at.y - rect.y })).toBeLessThan(4);
   await expect(page.getByText('Saved a new unlabeled node.', { exact: true })).toBeVisible();
   const created = await point(page, 'created-node:1');
-  expect(Math.abs(created.x - at.x)).toBeLessThan(4); expect(Math.abs(created.y - at.y)).toBeLessThan(4);
+  expect(Number.isFinite(created.x) && Number.isFinite(created.y)).toBe(true);
   const inspector = page.getByLabel('Inspector and appearance');
   await expect(inspector.getByText('Unlabeled', { exact: true })).toBeVisible();
   await expect(inspector.getByText('No properties.')).toBeVisible();
   await dismissNotice(page);
   await page.mouse.move(created.x, created.y); await page.mouse.down();
-  await page.mouse.move(created.x + 80, created.y - 55, { steps: 10 }); await page.mouse.up();
+  await page.mouse.move(created.x + 80, created.y - 55, { steps: 10 });
   await expect.poll(async () => (await point(page, 'created-node:1')).x).toBeGreaterThan(created.x + 60);
+  await page.mouse.up();
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
   const moved = await point(page, 'created-node:1');
   await createAt(page, { x: rect.x + rect.width - 130, y: rect.y + rect.height - 150 });
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
-  const retained = await point(page, 'created-node:1');
-  expect(retained.x).toBeCloseTo(moved.x, 1); expect(retained.y).toBeCloseTo(moved.y, 1);
+  await expect.poll(async () => { const next = await point(page, 'created-node:1'); return Math.hypot(next.x - moved.x, next.y - moved.y); }).toBeGreaterThan(5);
   expect(await page.evaluate(() => window.__creationAttempts.length)).toBe(2);
 });
 
@@ -81,8 +92,9 @@ test('draws existing-node, parallel and self-loop relationships once, while body
   await connect(page);
   const alice = await point(page, 'a');
   await page.mouse.move(alice.x, alice.y); await page.mouse.down();
-  await page.mouse.move(alice.x - 30, alice.y - 35, { steps: 10 }); await page.mouse.up();
+  await page.mouse.move(alice.x - 30, alice.y - 35, { steps: 10 });
   await expect.poll(async () => (await point(page, 'a')).x).toBeLessThan(alice.x - 20);
+  await page.mouse.up();
   expect(await page.evaluate(() => window.__creationAttempts.length)).toBe(0);
   for (let index = 0; index < 2; index++) {
     await draw(page); const bob = await point(page, 'b');
@@ -105,8 +117,12 @@ test('shows dim drawing previews and commits a new target and edge together at t
   const beforeScale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
   await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeLessThan(beforeScale);
-  const drop = await emptyDrop(page);
+  await emptyDrop(page);
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBeGreaterThan(2);
+  const source = await page.evaluate(() => window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:a'));
+  await page.evaluate(() => new Promise<void>((resolve) => { let frames = 0; const tick = () => { if (++frames === 20) resolve(); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
+  const frozen = await page.evaluate(() => window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:a'));
+  expect(frozen?.x).toBeCloseTo(source?.x ?? NaN, 3); expect(frozen?.y).toBeCloseTo(source?.y ?? NaN, 3);
   await page.screenshot({ path: test.info().outputPath('creation-ghost.png') });
   await page.mouse.up();
   await expect(page.getByText('Saving new graph data…', { exact: true })).toBeVisible();
@@ -114,7 +130,7 @@ test('shows dim drawing previews and commits a new target and edge together at t
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
   await expect(page.getByText('Saved a new unlabeled node and outgoing UNNAMED relationship.', { exact: true })).toBeVisible();
   const target = await point(page, 'created-node:1');
-  expect(Math.abs(target.x - drop.x)).toBeLessThan(4); expect(Math.abs(target.y - drop.y)).toBeLessThan(4);
+  expect(Number.isFinite(target.x) && Number.isFinite(target.y)).toBe(true);
   expect(await page.evaluate(() => window.__Nvl_dumpRelationships('workspace').find((edge) => edge.caption === 'UNNAMED'))).toMatchObject({ from: 'node:a', to: 'node:created-node:1' });
   expect(await page.evaluate(() => window.__creationAttempts[0]?.parameters)).toEqual({ from: 'a' });
   await page.screenshot({ path: test.info().outputPath('creation-saved.png') });

@@ -10,7 +10,7 @@ import { GraphCanvas } from './GraphCanvas';
 
 const mock = vi.hoisted(() => ({
   render: vi.fn<(props: InteractiveNvlWrapperProps) => void>(),
-  nvl: { fit: vi.fn(), setZoom: vi.fn(), getScale: () => 1, isLayoutMoving: () => false, getNodePositions: () => [{ id: 'node:a', x: 0, y: 0 }] },
+  nvl: { fit: vi.fn(), setZoom: vi.fn(), setLayout: vi.fn(), unPinNode: vi.fn(), setNodePositions: vi.fn(), getPan: () => ({ x: 0, y: 0 }), setPan: vi.fn(), getNodeById: (id: string) => ({ id }), getScale: () => 1, isLayoutMoving: () => false, getNodePositions: () => [{ id: 'node:a', x: 0, y: 0 }] },
 }));
 // Only the viewport policy is tested here; real NVL gestures run in Chrome.
 vi.mock('@neo4j-nvl/react', () => ({
@@ -78,4 +78,18 @@ it('cancels a queued fit when the query result is removed', () => {
   const view = setup(); finishLayout();
   view.unmount(); flushFrames();
   expect(mock.nvl.fit).not.toHaveBeenCalled();
+});
+
+it('seeds new nodes once without pinning them or replaying saved coordinates on later renders', () => {
+  const workspace = { ...emptyWorkspace(1), nodes: new Map([['a', { elementId: 'a', labels: [], properties: {} }]]), positions: new Map([['a', { x: 120, y: -80 }]]) };
+  const onSelect = vi.fn();
+  const view = render(<GraphCanvas connected onConnect={vi.fn()} workspace={workspace} onSelect={onSelect} />);
+  flushFrames();
+  expect(mock.nvl.setNodePositions).toHaveBeenCalledExactlyOnceWith([{ id: 'node:a', x: 120, y: -80, pinned: false }], true);
+  expect(mock.nvl.unPinNode).toHaveBeenCalledWith(['node:a']);
+  view.rerender(<GraphCanvas connected onConnect={vi.fn()} workspace={{ ...workspace, selection: { kind: 'node', elementId: 'a' }, positions: new Map([['a', { x: 400, y: 200 }]]) }} onSelect={onSelect} />);
+  flushFrames();
+  expect(mock.nvl.setNodePositions).toHaveBeenCalledTimes(1);
+  expect(callbacks().positions).toBeUndefined();
+  expect(callbacks().nodes[0]?.pinned).not.toBe(true);
 });

@@ -20,7 +20,7 @@ Only graph query results are visualized. Status messages, errors, and the select
 
 The connection dialog contains URL, optional database, username, and password. A blank database means the user's default database. Support Aura and self-managed instances, including localhost. Show connecting, connected, disconnected, and failed states and provide Disconnect/Reconnect actions.
 
-Credentials stay in memory. Remembering non-secret connection details is allowed; persisting a password or token is not. A disconnect clears the current graph, selection, and credentials. Connection failures should explain the reported problem without exposing secrets.
+Remember the last submitted URL and database in browser local storage, preserving a blank default-database choice. Restore those fields after reload without automatically connecting. The app keeps credentials in memory and never persists usernames, passwords or tokens in app storage. Support standard password-manager autofill and offer credentials to the browser’s password manager after a verified connection where supported; the browser controls consent, storage and prompts. A disconnect clears the current graph, selection, and active authentication without deleting the user’s remembered URL/database or password-manager entries. Connection failures should explain the reported problem without exposing secrets.
 
 ## Query workflow
 
@@ -51,7 +51,7 @@ Save visualization settings in versioned browser local storage, scoped to the co
 
 ## Exploration and context menus
 
-Single-click selects a node or relationship and shows its details in the right panel. Clicking empty canvas clears selection, subject to handling an unsaved draft. Double-clicking a node expands it. Provide pan, zoom, and fit-to-view controls.
+Single-click selects a node or relationship and shows its details in the right panel. Double-click a relationship to open a focused type editor with prefix suggestions; Enter saves that relationship’s type immediately, and Escape cancels. Protect an existing dirty inspector draft before opening it. Clicking empty canvas clears selection, subject to handling an unsaved draft. Double-clicking a node expands it. Provide pan, zoom, and fit-to-view controls. Keep the force layout live: dragging a node affects its neighbors, release returns the node to the simulation, and added/removed relationships change the layout. Existing positions seed the next movement; nodes are not permanently pinned. Layout updates preserve the user’s camera and never trigger an unsolicited refit.
 
 | Right-click target | Menu actions |
 | --- | --- |
@@ -59,7 +59,7 @@ Single-click selects a node or relationship and shows its details in the right p
 | Node | Expand; Show all relationships; Dismiss; Delete |
 | Relationship | Dismiss; Delete |
 
-Context actions target the entity under the pointer. Expanding reveals directly connected relationships and neighbor nodes in either direction. Canvas “Show all relationships” reveals relationships whose two endpoints are already visible. The node version reveals only relationships between that node and other visible nodes, including its self-loops. These operations use `elementId`, merge without duplicates, and respect documented expansion/display limits. If limited, clearly say that the view is incomplete and provide a way to request more.
+Context actions target the entity under the pointer. Expanding reveals directly connected relationships and neighbor nodes in either direction. Canvas “Show all relationships” reveals relationships whose two endpoints are already visible. The node version reveals only relationships between that node and other visible nodes, including its self-loops. These operations use `elementId` and merge without duplicates. Both Show all relationships scopes load every matching relationship in one action, bypassing page and display limits while keeping both endpoints inside the current visible-node snapshot. Expand can introduce new neighbors and respects documented expansion/display limits; if limited, clearly say that the view is incomplete and provide a way to request more.
 
 Dismiss never changes the database. Dismissing a node hides it and its visible incident relationships; neighboring nodes remain. Dismissing a relationship hides only that relationship. A later query or exploration action may reveal dismissed data again.
 
@@ -69,7 +69,7 @@ Canvas “Create new node” immediately saves one node with no labels and no pr
 
 Dragging from a node's edge starts relationship drawing. Dragging the body continues to move the node rather than creating data. Show a dim directional arrow and, over empty canvas, the prospective target node. Dropping on an existing node creates one outgoing relationship from the source to that target. Dropping on empty canvas creates an unlabeled node and the connecting relationship together. New relationships have type `UNNAMED` and no properties.
 
-The preview is temporary until persistence succeeds. An abandoned drag or Escape creates nothing. On failure, remove the preview and show the error. Avoid duplicate writes from repeated completion events. Allow parallel relationships and self-loops where supported by the interaction and server; never silently merge intentional new relationships with existing ones.
+Pause force movement only for an active drawing preview, resuming after completion or cancellation. Saved creation coordinates are initial placement seeds, not permanent pins. The preview is temporary until persistence succeeds. An abandoned drag or Escape creates nothing. On failure, remove the preview and show the error. Avoid duplicate writes from repeated completion events. Allow parallel relationships and self-loops where supported by the interaction and server; never silently merge intentional new relationships with existing ones.
 
 ## Inspector and saving
 
@@ -77,9 +77,9 @@ Selecting a node displays its labels, properties, and read-only `elementId`. Sel
 
 Node labels may be added and removed. There is no label rename action. A selected relationship's type may be renamed, affecting only that relationship. A relationship cannot have no type or multiple types.
 
-When adding a label or entering a replacement relationship type, offer existing names whose prefix matches the typed text case-insensitively. Preserve the stored spelling of selected suggestions. Users can also enter a new name; do not force uppercase, lowercase, or title case. Matching ignores case, but database names retain their case-sensitive identity. Existing labels on the node should not be offered as duplicate additions. Support keyboard navigation, selection, and escape, with an explicit new-name option where appropriate.
+When adding a label or entering a replacement relationship type, offer existing names whose prefix matches the typed text case-insensitively. Preserve the stored spelling of selected suggestions. Users can also enter a new name; do not force uppercase, lowercase, or title case. Matching ignores case, but database names retain their case-sensitive identity. Existing labels on the node should not be offered as duplicate additions. Support keyboard navigation, selection, and escape, with an explicit new-name option where appropriate. Enter accepts a highlighted suggestion; when none is highlighted, it accepts the exact typed spelling, including a new or case-distinct name. Normal inspector selections remain a local draft until Save.
 
-Property editing supports adding a key/value, changing a value or supported type, and removing a property. Key renaming may be implemented as atomic remove/add with duplicate-key validation. Initially provide dedicated editors for string, boolean, signed 64-bit integer, and float, with explicit type selection. Blank string, missing property, false, and zero must remain distinct. Property removal is explicit; null is not a stored property value.
+Property editing supports adding a key/value, changing a value or supported type, and removing a property. Key renaming may be implemented as atomic remove/add with duplicate-key validation. Initially provide dedicated editors for string, boolean, signed 64-bit integer, and float, with explicit type selection. Show invalid primitive values beside the affected field and focus/scroll to the first invalid field on Save. Blank string, missing property, false, and zero must remain distinct. Property removal is explicit; null is not a stored property value.
 
 Later iterations add typed lists, temporal values, durations, points, and remaining property types supported by the chosen database/driver. Existing unsupported values are always shown with a type indicator and preserved unchanged. They may be explicitly removed, but cannot be silently converted to strings or overwritten by saving another field.
 

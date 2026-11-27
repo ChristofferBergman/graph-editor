@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { NVL, NvlOptions } from '@neo4j-nvl/base';
 import { InteractiveNvlWrapper } from '@neo4j-nvl/react';
@@ -12,6 +12,7 @@ import type { CreationRequest } from '../../neo4j/creationOperations';
 import type { GraphPosition } from '../../state/workspace';
 import { clientToWorld } from './drawing';
 import { useCreationDrawing } from './useCreationDrawing';
+import { resumeForce } from './forceLayout';
 
 const options: NvlOptions = { instanceId: 'workspace', renderer: 'canvas', layout: 'd3Force', disableWebGL: true, disableTelemetry: true, maxZoom: 2 };
 const interactions = { selectOnClick: false, selectOnRelease: false, excludeNodeMargin: true, drawShadowOnHover: true,
@@ -19,62 +20,68 @@ const interactions = { selectOnClick: false, selectOnRelease: false, excludeNode
 
 /** NVL gets a visual projection only; canonical native properties stay in graph state. */
 export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = false, onExplore = () => undefined, onDismiss = () => undefined,
-  onCreate = () => undefined, onMove = () => undefined, creationLocked = false, mutationPending = false, children }: {
+  onCreate = () => undefined, onMove = () => undefined, creationLocked = false, mutationPending = false, children, onDelete, deleteDisabled = false, onRenameRelationship }: {
   connected: boolean; onConnect: () => void; workspace: WorkspaceState; onSelect: (selection: WorkspaceState['selection']) => void;
   busy?: boolean; onExplore?: (request: ExplorationRequest) => void; onDismiss?: (selection: NonNullable<WorkspaceState['selection']>) => void;
   onCreate?: (request: CreationRequest) => void; onMove?: (positions: ReadonlyMap<string, GraphPosition>) => void; creationLocked?: boolean; mutationPending?: boolean;
   children?: ReactNode;
+  onDelete?: (selection: NonNullable<WorkspaceState['selection']>) => void; deleteDisabled?: boolean;
+  onRenameRelationship?: (id: string) => void;
 }) {
   const nvl = useRef<NVL>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<ContextTarget | null>(null);
-  const [anchors, setAnchors] = useState<ReadonlySet<string>>(() => new Set());
   const initialFit = useRef(true);
   const fitFrame = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(workspace.nodes.size === 0);
-  const { nodes, relationships } = useMemo(() => {
-    const graph = visualizeGraph(workspace, workspace.selection);
-    return { ...graph, nodes: graph.nodes.map((node) => ({ ...node, pinned: anchors.has(node.id) || workspace.positions.has(node.id.slice('node:'.length)) })) };
-  }, [workspace, anchors]);
-  const positions = useMemo(() => [...workspace.positions].map(([id, point]) => ({ id: `node:${id}`, ...point })), [workspace.positions]);
-  const laidOut = useRef(new Set(nodes.map((node) => node.id)));
-  const switchingLayout = useRef(false);
-  useLayoutEffect(() => {
-    const ids = new Set(nodes.map((node) => node.id));
-    for (const id of laidOut.current) if (!ids.has(id)) laidOut.current.delete(id);
-  }, [nodes]);
-  const layoutSettled = nodes.every((node) => node.pinned);
-  const drawing = useCreationDrawing({ nvl, nodes, relationships, enabled: connected && ready && layoutSettled && !busy && !creationLocked, onCreate, onTakeControl: takeControl, onMove });
+  const { nodes, relationships } = useMemo(() => visualizeGraph(workspace, workspace.selection), [workspace]);
+  const topologyKey = useMemo(() => JSON.stringify([[...workspace.nodes.keys()], [...workspace.relationships.values()].map(({ elementId, startNodeElementId, endNodeElementId }) => [elementId, startNodeElementId, endNodeElementId])]), [workspace.nodes, workspace.relationships]);
+  const positioned = useRef(new Set<string>());
+  const topology = useRef('');
+  const seedFrame = useRef<number | null>(null);
+  const onLayoutState = useCallback((state: 'moving' | 'paused') => { stage.current?.setAttribute('data-layout-state', state); }, []);
+  const drawing = useCreationDrawing({ nvl, nodes, relationships, enabled: connected && ready && !busy && !creationLocked, onCreate, onTakeControl: takeControl, onMove, onLayoutState });
+  // NVL's draw-handler constructor selects free layout. Restore d3 after the
+  // child interaction effects, without restarting/reheating on ordinary renders.
+  useEffect(() => {
+    const instance = nvl.current;
+    if (!instance || drawing.active.current) return;
+    instance.setLayout('d3Force');
+    if (topology.current !== topologyKey) { topology.current = topologyKey; onLayoutState('moving'); }
+    const known = new Set(nodes.map((node) => node.id));
+    for (const id of positioned.current) if (!known.has(id)) positioned.current.delete(id);
+    const seeds = nodes.filter((node) => !positioned.current.has(node.id)).flatMap((node) => {
+      const position = workspace.positions.get(node.id.slice('node:'.length));
+      return position ? [{ id: node.id, ...position }] : [];
+    });
+    for (const id of known) positioned.current.add(id);
+    if (seeds.length) {
+      // Let NVL consume newly added entities before applying their initial drop
+      // positions. These are seeds, never permanent pins or repeated overrides.
+      if (seedFrame.current !== null) cancelAnimationFrame(seedFrame.current);
+      seedFrame.current = requestAnimationFrame(() => {
+        seedFrame.current = null;
+        const current = nvl.current;
+        if (current) { onLayoutState('moving'); resumeForce(current, seeds.filter((node) => current.getNodeById(node.id))); }
+      });
+    }
+  });
   useEffect(() => () => {
     if (fitFrame.current !== null) cancelAnimationFrame(fitFrame.current);
     fitFrame.current = null;
+    if (seedFrame.current !== null) cancelAnimationFrame(seedFrame.current);
   }, []);
   function takeControl() {
     initialFit.current = false;
   }
   function onLayoutDone() {
-    if (drawing.active.current || switchingLayout.current) return;
+    if (drawing.active.current) return;
     if (fitFrame.current !== null) return;
     fitFrame.current = requestAnimationFrame(() => {
       fitFrame.current = null;
       if (nvl.current?.isLayoutMoving()) return;
-      // Settled nodes anchor subsequent exploration; only new neighbors run freely.
-      const known = new Set(drawing.canonical.current.nodes.map((node) => node.id));
-      const currentPositions = nvl.current?.getNodePositions().filter((node) => known.has(node.id)) ?? [];
-      const needsForce = drawing.canonical.current.nodes.some((node) => !node.pinned && !laidOut.current.has(node.id));
-      laidOut.current = known;
-      if (needsForce && nvl.current) {
-        // Restart d3's settled simulation for newly explored neighbors. Existing
-        // nodes stay pinned; ignore the intermediate free-layout completion.
-        switchingLayout.current = true;
-        nvl.current.setLayout('free');
-        nvl.current.setLayout('d3Force');
-        switchingLayout.current = false;
-        return;
-      }
-      const ids = new Set(currentPositions.map((node) => node.id));
-      setAnchors((previous) => previous.size === ids.size && [...ids].every((id) => previous.has(id)) ? previous : ids);
+      stage.current?.setAttribute('data-layout-state', 'settled');
       if (initialFit.current && nvl.current) {
         initialFit.current = false;
         // Fit once, without an animation that could compete with the next gesture.
@@ -91,11 +98,12 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
   }
   const callbacks = {
     ...drawing.callbacks,
-    onPan: takeControl, onZoomAndPan: takeControl, onDrag: takeControl,
+    onPan: takeControl, onZoomAndPan: takeControl, onDrag: () => { takeControl(); stage.current?.setAttribute('data-layout-state', 'moving'); },
     onNodeClick: (node: { id: string }) => onSelect({ kind: 'node', elementId: node.id.slice('node:'.length) }),
     onRelationshipClick: (relationship: { id: string }) => onSelect({ kind: 'relationship', elementId: relationship.id.slice('relationship:'.length) }),
     onCanvasClick: () => onSelect(null),
     onNodeDoubleClick: (node: { id: string }) => { if (!busy) onExplore({ kind: 'expand', nodeId: node.id.slice('node:'.length) }); },
+    onRelationshipDoubleClick: (relationship: { id: string }) => { if (!busy && !deleteDisabled) onRenameRelationship?.(relationship.id.slice('relationship:'.length)); },
     onNodeRightClick: (node: { id: string }, _hits: unknown, event: MouseEvent) => openMenu({ kind: 'node', elementId: node.id.slice('node:'.length) }, event),
     onRelationshipRightClick: (relationship: { id: string }, _hits: unknown, event: MouseEvent) => openMenu({ kind: 'relationship', elementId: relationship.id.slice('relationship:'.length) }, event),
     onCanvasRightClick: (event: MouseEvent) => openMenu(null, event),
@@ -121,7 +129,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
           setMenu({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, selection: workspace.selection });
         }
       }}>
-      <InteractiveNvlWrapper ref={nvl} nodes={nodes} rels={relationships} positions={positions.length ? positions : undefined} nvlOptions={options}
+      <InteractiveNvlWrapper ref={nvl} nodes={nodes} rels={relationships} nvlOptions={options}
         mouseEventCallbacks={callbacks} interactionOptions={interactions}
         nvlCallbacks={{ onLayoutDone }}
         onInitializationError={(cause) => { setError(String(cause)); setReady(true); }} />
@@ -139,7 +147,8 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
       {drawing.gesture === 'drawing' && <span className="drawing-indicator">Drawing outgoing relationship · Esc to cancel</span>}
       {children}
       {menu && <GraphContextMenu target={menu} busy={busy} hasNodes={nodes.length > 0} onExplore={onExplore} onDismiss={onDismiss}
-        canCreate={connected && ready && layoutSettled && !busy && !creationLocked} dismissDisabled={mutationPending} onCreate={() => {
+        onDelete={onDelete} deleteDisabled={deleteDisabled}
+        canCreate={connected && ready && !busy && !creationLocked} dismissDisabled={mutationPending} onCreate={() => {
           const instance = nvl.current;
           if (!instance) return;
           takeControl();

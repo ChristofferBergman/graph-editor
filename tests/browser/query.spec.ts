@@ -68,9 +68,9 @@ test('keeps user zoom after wheel zoom, pan and node drag, with Fit graph still 
   await page.mouse.move(stage.x + node.clientPosition.x, stage.y + node.clientPosition.y);
   await page.mouse.down();
   await page.mouse.move(stage.x + node.clientPosition.x + 100, stage.y + node.clientPosition.y + 60, { steps: 15 });
-  await page.mouse.up();
   // NVL starts moving after its drag threshold, which may consume the first step.
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace')[0]?.clientPosition.x)).toBeGreaterThan(node.clientPosition.x + 80);
+  await page.mouse.up();
   const scales = await page.evaluate(() => new Promise<number[]>((resolve) => {
     const samples: number[] = [];
     function sample() {
@@ -140,4 +140,27 @@ test('disconnect during a pending statement clears the graph and never applies t
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
   await expect(page.getByText(/previous query on .* completed successfully/)).toBeVisible();
   expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(0);
+});
+
+test('dragging a node moves its neighbors through live forces and releases the dragged node back into the simulation', async ({ page }) => {
+  await run(page, 'MATCH (n) RETURN n');
+  const canvas = page.getByTestId('workspace-canvas');
+  await expect(canvas).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  const before = await page.evaluate(() => window.__Nvl_dumpNodes('workspace'));
+  const a = before.find((node) => node.id === 'node:a'), b = before.find((node) => node.id === 'node:b');
+  const box = await canvas.boundingBox();
+  if (!a || !b || !box) throw new Error('Missing graph positions');
+  const calls = await page.evaluate(() => window.__queryTestCalls.length);
+  const zoom = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  await page.mouse.move(box.x + a.clientPosition.x, box.y + a.clientPosition.y); await page.mouse.down();
+  await page.mouse.move(box.x + a.clientPosition.x - 110, box.y + a.clientPosition.y - 50, { steps: 15 });
+  await expect.poll(() => page.evaluate((b) => {
+    const next = window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:b');
+    return next ? Math.hypot((next.x ?? 0) - (b.x ?? 0), (next.y ?? 0) - (b.y ?? 0)) : 0;
+  }, b)).toBeGreaterThan(10);
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').every((node) => node.pinned !== true))).toBe(true);
+  await expect(canvas).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  expect(await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(zoom, 6);
+  expect(await page.evaluate(() => window.__queryTestCalls.length)).toBe(calls);
 });

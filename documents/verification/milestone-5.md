@@ -33,13 +33,17 @@ Every creation uses one fixed Cypher statement on a WRITE-routed auto-commit ses
 | Existing target | Match both elementIds, then `CREATE (source)-[r:UNNAMED]->(target)`; return full source/target/relationship. |
 | New target | Match source elementId, then create the empty target and outgoing `UNNAMED` edge in the same statement/transaction; return all entities. |
 
-There is no `MERGE`, tracking property, generated preview ID, identifier interpolation or application `id` lookup in these commands. A missing match is an error. Full native values are retained. Canvas creation selects the node; relationship gestures select the relationship. A preflight display-capacity check prevents committing data that cannot be shown within the current budget. Existing entities stay visible while saving. Previews are removed on drop and no candidate enters committed state until final confirmation. Creation status overlays the canvas, preserving drop geometry. Saved view positions are memory-only; moving a created node updates its remembered position. Queries reset view positions along with their graph replacement.
+There is no `MERGE`, tracking property, generated preview ID, identifier interpolation or application `id` lookup in these commands. A missing match is an error. Full native values are retained. Canvas creation selects the node; relationship gestures select the relationship. A preflight display-capacity check prevents committing data that cannot be shown within the current budget. Existing entities stay visible while saving. Previews are removed on drop and no candidate enters committed state until final confirmation. Creation status overlays the canvas, preserving drop geometry. Saved view positions are memory-only; new-node coordinates seed initial placement once. The live-force follow-up releases nodes to subsequent physical movement and never replays old seeds during later renders. Queries reset view positions along with their graph replacement.
 
 Only one save/verification runs at once. Duplicate gesture completion is gated, and custom queries, endpoint refreshes, exploration, dismissal and creation are blocked during a pending mutation. Camera/selection/disconnect remain usable. A connection change clears the graph and reports the original source/outcome; a late success cannot populate a different workspace.
 
 Neo4j client errors/not-found are rejected outcomes. Unknown transport errors are treated conservatively as uncertain. A valid final summary followed by a session-close failure remains successful. A confirmed statement with malformed/unavailable entities is marked committed and requiring verification. Neither failure path triggers a new creation automatically.
 
 If canonical identifiers were received, **Check saved entities** reads only those IDs and full relationship endpoints. Positive confirmation merges only into the original graph generation. If a later query has replaced the graph, it stays intact. Missing entities, replica lag or failed verification do not prove rollback, so creation stays paused. If IDs are absent or the read is inconclusive, the user must verify with a safe database read before **I checked the database** clears the notice. That acknowledgement never issues a write. A lost acknowledgement with no IDs cannot be automatically reconciled without persisting an operation marker, which would violate the initial empty-property contract. Disconnect notices therefore retain source/outcome guidance rather than inferring rollback.
+
+## Live-force placement follow-up (2026-11-27)
+
+The user requested live physical interaction rather than settlement anchors. Creation coordinates now seed the new node once; they do not permanently pin it or hold its final position. Dragged nodes affect neighbors and are released at mouse-up. Drawing previews temporarily pause force movement, then cleanup resumes it on drop/cancel. This supersedes the original milestone’s fixed-position/anchoring checks above; placement remains verified at the initial seed and later force movement is expected. The full 86-check browser suite and targeted normal/Retina initial-placement checks pass, along with 140 unit/component tests, type check, lint and build. See [live-force evidence](milestone-4.md#live-force-layout-follow-up-2026-11-27). Creation transaction semantics and pending live database acceptance are unchanged.
 
 ## Pending live acceptance
 
@@ -67,7 +71,7 @@ MATCH (n) WHERE elementId(n) IN $seedIds RETURN n
    RETURN n
    ```
 
-   A displayed node confirms those predicates; no graph/empty success means they did not match. Repeat placement after pan/zoom, move a created node, then create another; the first node must keep its new position.
+   A displayed node confirms those predicates; no graph/empty success means they did not match. Repeat initial placement after pan/zoom, move a created node, then create another. Nodes must be released to live forces afterward; subsequent renders must not snap them back to an old seed coordinate.
 
 2. Restore the seed graph. Drag from Alice's edge to Bob, record the new relationship elementId, and verify the exact endpoints, type, direction and empty properties with a read:
 

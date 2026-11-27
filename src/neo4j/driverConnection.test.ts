@@ -4,17 +4,19 @@ import { deferred } from '../../tests/connectionFixtures';
 const mock = vi.hoisted(() => {
   const run = vi.fn();
   const closeSession = vi.fn(async () => undefined);
-  const session = vi.fn(() => ({ run, close: closeSession }));
+  const commit = vi.fn(async () => undefined), rollback = vi.fn(async () => undefined);
+  const beginTransaction = vi.fn(async () => ({ run, commit, rollback }));
+  const session = vi.fn(() => ({ run, close: closeSession, beginTransaction }));
   const closeDriver = vi.fn(async () => undefined);
   const verify = vi.fn(async () => undefined);
   const driver = vi.fn(() => ({ session, close: closeDriver, verifyConnectivity: verify }));
-  return { run, closeSession, session, closeDriver, verify, driver, bookmarks: {} };
+  return { run, closeSession, session, closeDriver, verify, driver, commit, rollback, beginTransaction, bookmarks: {} };
 });
 vi.mock('neo4j-driver', () => ({ default: {
   driver: mock.driver,
   auth: { basic: (username: string, password: string) => ({ username, password }) },
   bookmarkManager: () => mock.bookmarks,
-  session: { READ: 'READ' },
+  session: { READ: 'READ', WRITE: 'WRITE' },
 } }));
 
 import { createDriverConnection } from './driverConnection';
@@ -136,4 +138,32 @@ it('keeps confirmed success if closing the session fails after the summary', asy
   expect(result).toMatchObject({ sessionCleanupFailed: true, updates: { nodesCreated: 1 } });
   expect(mock.run).toHaveBeenCalledTimes(1);
   await connection.close();
+});
+
+it('commits an explicit write transaction once and reports cleanup failure as committed success', async () => {
+  const connection = createDriverConnection(input);
+  mock.closeSession.mockRejectedValueOnce(new Error('cleanup'));
+  const work = vi.fn(async () => 'saved');
+  await expect(connection.mutate('resolved', work)).resolves.toEqual({ value: 'saved', cleanupFailed: true });
+  expect(mock.session).toHaveBeenCalledWith(expect.objectContaining({ database: 'resolved', defaultAccessMode: 'WRITE', disableAutoCommitRetries: true }));
+  expect(work).toHaveBeenCalledTimes(1); expect(mock.commit).toHaveBeenCalledTimes(1); expect(mock.rollback).not.toHaveBeenCalled();
+});
+it('rolls back work failures without requesting commit or retrying', async () => {
+  const connection = createDriverConnection(input);
+  const work = vi.fn(async () => { throw new Error('conflict'); });
+  await expect(connection.mutate('resolved', work)).rejects.toThrow('conflict');
+  expect(mock.rollback).toHaveBeenCalledTimes(1); expect(mock.commit).not.toHaveBeenCalled(); expect(work).toHaveBeenCalledTimes(1);
+});
+it('keeps lost commit acknowledgement uncertain and never repeats the work', async () => {
+  const connection = createDriverConnection(input), candidate = { newElementId: 'replacement:1' };
+  mock.commit.mockRejectedValueOnce(Object.assign(new Error('lost acknowledgement'), { code: 'ServiceUnavailable' }));
+  const work = vi.fn(async () => candidate);
+  await expect(connection.mutate('resolved', work)).rejects.toMatchObject({ outcome: 'unknown', candidate, code: 'ServiceUnavailable' });
+  expect(work).toHaveBeenCalledTimes(1); expect(mock.commit).toHaveBeenCalledTimes(1); expect(mock.rollback).not.toHaveBeenCalled();
+});
+it('classifies a server constraint rejection at commit as rejected', async () => {
+  const connection = createDriverConnection(input);
+  mock.commit.mockRejectedValueOnce(Object.assign(new Error('constraint'), { code: 'Neo.ClientError.Schema.ConstraintValidationFailed' }));
+  await expect(connection.mutate('resolved', async () => 'candidate')).rejects.toMatchObject({ outcome: 'rejected' });
+  expect(mock.commit).toHaveBeenCalledTimes(1);
 });

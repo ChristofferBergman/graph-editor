@@ -4,6 +4,8 @@ import { connectionProblem, defaultConnectionDetails, validateConnection } from 
 import type { ConnectionDetails, ConnectionInput, ConnectionProblem } from './connectionDetails';
 import { createDriverConnection } from './driverConnection';
 import type { DatabaseInfo, DriverConnection, DriverFactory } from './driverConnection';
+import type { MutationTransaction } from './mutationTypes';
+import { readConnectionTarget, rememberConnectionTarget } from './connectionPreferences';
 
 export interface ConnectionScope extends DatabaseInfo, ConnectionDetails { generation: number }
 
@@ -24,7 +26,7 @@ export class ConnectionService {
   private readonly listeners = new Set<() => void>();
   private readonly closing = new Set<Promise<void>>();
   private state: ConnectionState = {
-    status: 'disconnected', generation: 0, details: defaultConnectionDetails, scope: null, problem: null,
+    status: 'disconnected', generation: 0, details: { ...defaultConnectionDetails, ...readConnectionTarget() }, scope: null, problem: null,
   };
 
   constructor(private readonly createDriver: DriverFactory = createDriverConnection) {}
@@ -50,6 +52,7 @@ export class ConnectionService {
 
   async connect(raw: ConnectionInput): Promise<boolean> {
     const input = validateConnection(raw);
+    rememberConnectionTarget(input);
     const details = { url: input.url, database: input.database, username: input.username };
     const generation = this.state.generation + 1;
     const previous = this.driver;
@@ -91,6 +94,13 @@ export class ConnectionService {
     const driver = this.driver;
     if (!driver || !this.isCurrent(scope)) throw new StaleConnectionError();
     return driver.stream(scope.database, text, parameters, consume, mode);
+  }
+
+  /** Explicit generated mutation; return confirmed commits even if the view changes. */
+  async mutate<T>(scope: ConnectionScope, work: (tx: MutationTransaction) => Promise<T>) {
+    const driver = this.driver;
+    if (!driver || !this.isCurrent(scope)) throw new StaleConnectionError();
+    return driver.mutate(scope.database, work);
   }
 
   /** Reads capture a resolved database/generation. Mutations need separate commit reconciliation. */

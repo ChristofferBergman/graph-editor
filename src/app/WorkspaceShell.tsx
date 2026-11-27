@@ -12,17 +12,20 @@ import type { ExplorationRequest } from '../neo4j/explorationOperations';
 import { creationBlocked, creationPending } from '../state/creation';
 import { CreationStatus } from '../features/graph/CreationStatus';
 import type { CreationRequest } from '../neo4j/creationOperations';
+import type { InspectorState } from '../state/InspectorController';
+import { inspectorPending } from '../state/InspectorController';
 
-export function WorkspaceShell({ connection, workspace, queries, catalog, onRefreshCatalog, onConnect }: {
+export function WorkspaceShell({ connection, workspace, queries, catalog, onRefreshCatalog, onConnect, inspector }: {
   connection: ConnectionState; workspace: QueryState; queries: QueryWorkspace; onConnect: () => void;
   catalog: CatalogState; onRefreshCatalog: (kind: CatalogKind) => void;
+  inspector: InspectorState;
 }) {
   const connected = connection.status === 'connected';
-  const saving = creationPending(workspace.creation);
+  const saving = creationPending(workspace.creation) || inspectorPending(inspector);
   const busy = workspace.phase === 'running' || workspace.phase === 'refreshing' || saving;
   const explore = (request: ExplorationRequest) => { if (connection.scope) void queries.explore(connection.scope, request); };
   const create = (request: CreationRequest) => {
-    if (connection.scope) void queries.create(connection.scope, request).then((saved) => { if (saved && request.kind !== 'node') onRefreshCatalog('relationshipTypes'); });
+    if (connection.scope) void queries.create(connection.scope, request);
   };
   return <main className="editor-shell" data-workspace-generation={workspace.generation}>
     <aside className="catalog-panel" aria-label="Database catalog">
@@ -40,12 +43,14 @@ export function WorkspaceShell({ connection, workspace, queries, catalog, onRefr
       <ExplorationPanel key={`limits:${workspace.connectionGeneration}:${workspace.resultVersion}`} state={workspace} connected={connected} onExplore={explore} onBudget={queries.setExplorationBudget} />
       <GraphCanvas key={`${workspace.connectionGeneration}:${workspace.resultVersion}`} connected={connected} onConnect={onConnect}
         workspace={workspace} onSelect={queries.select} busy={busy || workspace.exploration.phase === 'loading'} onExplore={explore} onDismiss={queries.dismiss}
-        onCreate={create} onMove={queries.movePositions} creationLocked={creationBlocked(workspace.creation)} mutationPending={saving}>
-        <CreationStatus state={workspace.creation} onCheck={() => { void queries.reconcileCreation().then((confirmed) => { if (confirmed) onRefreshCatalog('relationshipTypes'); }); }} onAcknowledge={queries.acknowledgeCreation} />
+        onCreate={create} onMove={queries.movePositions} creationLocked={creationBlocked(workspace.creation) || !!inspector.draft || inspector.phase === 'unresolved'} mutationPending={saving}
+        onDelete={queries.inspector.requestDelete} deleteDisabled={busy || inspector.phase === 'unresolved' || creationBlocked(workspace.creation)} onRenameRelationship={queries.renameRelationshipType}>
+        <CreationStatus state={workspace.creation} onCheck={() => { void queries.reconcileCreation(); }} onAcknowledge={queries.acknowledgeCreation} />
       </GraphCanvas>
     </div>
     <aside className="inspector-panel" aria-label="Inspector and appearance">
-      <Inspector workspace={workspace} busy={busy || workspace.exploration.phase === 'loading'} dismissDisabled={saving} onExpand={(nodeId) => explore({ kind: 'expand', nodeId })} onDismiss={queries.dismiss} />
+      <Inspector workspace={workspace} busy={busy || workspace.exploration.phase === 'loading' || creationBlocked(workspace.creation)} dismissDisabled={saving} onExpand={(nodeId) => explore({ kind: 'expand', nodeId })} onDismiss={queries.dismiss}
+        controller={queries.inspector} state={inspector} catalog={catalog} />
       <section><h3>Appearance</h3><p>Label colors are assigned automatically. Color and caption customization is coming later.</p></section>
     </aside>
   </main>;

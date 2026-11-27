@@ -11,18 +11,19 @@ export class GraphExtractor {
   omittedValues = false;
   hasGraphValues = false;
 
-  constructor(readonly budget: DisplayBudget) { validateBudget(budget); }
+  /** A null budget is reserved for complete, generated visible-endpoint reads. */
+  constructor(readonly budget: DisplayBudget | null) { if (budget) validateBudget(budget); }
 
   private node(node: Node) {
     this.hasGraphValues = true;
     if (!node.elementId) return;
-    if (!this.nodes.has(node.elementId) && this.nodes.size >= this.budget.nodes) { this.truncated = true; return; }
+    if (this.budget && !this.nodes.has(node.elementId) && this.nodes.size >= this.budget.nodes) { this.truncated = true; return; }
     this.nodes.set(node.elementId, { elementId: node.elementId, labels: node.labels, properties: node.properties });
   }
   private relationship(relationship: Relationship) {
     this.hasGraphValues = true;
     if (!relationship.elementId || !relationship.startNodeElementId || !relationship.endNodeElementId) return;
-    if (!this.relationships.has(relationship.elementId) && this.relationships.size >= this.budget.relationships) { this.truncated = true; return; }
+    if (this.budget && !this.relationships.has(relationship.elementId) && this.relationships.size >= this.budget.relationships) { this.truncated = true; return; }
     this.relationships.set(relationship.elementId, {
       elementId: relationship.elementId, type: relationship.type, properties: relationship.properties,
       startNodeElementId: relationship.startNodeElementId, endNodeElementId: relationship.endNodeElementId,
@@ -61,7 +62,7 @@ export class GraphExtractor {
     for (const [id, relationship] of this.relationships) {
       const needed = [...new Set([relationship.startNodeElementId, relationship.endNodeElementId])]
         .filter((endpoint) => !this.nodes.has(endpoint) && !missing.has(endpoint));
-      if (this.nodes.size + missing.size + needed.length > this.budget.nodes) {
+      if (this.budget && this.nodes.size + missing.size + needed.length > this.budget.nodes) {
         this.truncated = true;
         this.relationships.delete(id);
       } else { for (const endpoint of needed) missing.add(endpoint); }

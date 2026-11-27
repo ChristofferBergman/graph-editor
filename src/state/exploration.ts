@@ -23,7 +23,7 @@ export function mergeExploration(current: WorkspaceState, incoming: QueryGraph, 
     if (request.kind === 'reveal' && (endpoints.some((endpoint) => !current.nodes.has(endpoint)) || (request.nodeId !== undefined && !endpoints.includes(request.nodeId)))) continue;
     if (endpoints.some((endpoint) => !nodes.has(endpoint) && !incoming.nodes.has(endpoint))) continue;
     const missing = [...new Set(endpoints)].filter((endpoint) => !nodes.has(endpoint));
-    if (nodes.size + missing.length > budget.nodes || (!relationships.has(id) && relationships.size >= budget.relationships)) { budgetBlocked = true; continue; }
+    if (request.kind === 'expand' && (nodes.size + missing.length > budget.nodes || (!relationships.has(id) && relationships.size >= budget.relationships))) { budgetBlocked = true; continue; }
     for (const endpoint of missing) { const node = incoming.nodes.get(endpoint); if (node) nodes.set(endpoint, node); }
     relationships.set(id, edge);
   }

@@ -1,0 +1,233 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+const errors = new WeakMap<Page, string[]>();
+test.beforeEach(({ page }) => { const list: string[] = []; errors.set(page, list); page.on('pageerror', (error) => list.push(error.message)); });
+test.afterEach(({ page }) => { expect(errors.get(page)).toEqual([]); });
+const panel = (page: Page) => page.getByLabel('Inspector and appearance');
+async function setup(page: Page, flags = '') {
+  await page.goto(`/tests/browser/fixtures/query.html?edit${flags}`);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByLabel('Password').fill('fixture-only');
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await run(page);
+}
+async function run(page: Page) {
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+async function point(page: Page, id: string) {
+  const n = await page.evaluate((id) => window.__Nvl_dumpNodes('workspace').find((n) => n.id === `node:${id}`), id);
+  const box = await page.getByTestId('workspace-canvas').boundingBox();
+  if (!n || !box) throw new Error('Missing node');
+  return { x: box.x + n.clientPosition.x, y: box.y + n.clientPosition.y };
+}
+async function select(page: Page, id: string) { const p = await point(page, id); await page.mouse.click(p.x, p.y); }
+async function editNode(page: Page) { await select(page, 'a'); await panel(page).getByRole('button', { name: 'Edit', exact: true }).click(); }
+async function selectRelationship(page: Page, context = false) {
+  const a = await point(page, 'a'), b = await point(page, 'b');
+  await page.mouse.click((a.x + b.x) / 2, (a.y + b.y) / 2, { button: context ? 'right' : 'left' });
+  await expect(panel(page).getByText('Relationship details')).toBeVisible();
+}
+async function chooseType(page: Page, key: string, type: string) {
+  await panel(page).getByRole('combobox', { name: `Type for ${key}`, exact: true }).click();
+  await page.getByRole('option', { name: type, exact: true }).click();
+}
+
+test('edits primitives and labels in a local draft, preserves native values, and refreshes metadata after Save', async ({ page }) => {
+  await setup(page); await editNode(page);
+  const inspector = panel(page);
+  await expect(inspector.getByLabel('Value for exact', { exact: true })).toHaveValue('9223372036854775807');
+  await expect(inspector.getByText('Date · Read only (preserved)', { exact: true })).toBeVisible();
+  await inspector.getByLabel('Value for name', { exact: true }).fill('Alicia');
+  await inspector.getByLabel('Value for exact', { exact: true }).fill('-9223372036854775808');
+  await inspector.getByRole('checkbox', { name: 'Value for flag', exact: true }).check();
+  await chooseType(page, 'zero', 'Float'); await inspector.getByLabel('Value for zero', { exact: true }).fill('1.25');
+  await inspector.getByRole('button', { name: 'Remove blank', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Add property', exact: true }).click();
+  await inspector.getByLabel(/Key for property/).fill('newKey'); await inspector.getByLabel('Value for newKey', { exact: true }).fill('');
+  await inspector.getByRole('button', { name: 'Remove label Person', exact: true }).click();
+  const addLabel = inspector.getByRole('combobox', { name: 'Add label', exact: true });
+  await addLabel.click(); await page.getByPlaceholder('Find or enter add label').fill('New`Label'); await page.getByRole('option', { name: 'Use new name “New`Label”', exact: true }).click();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await page.screenshot({ path: test.info().outputPath('inspector-draft.png') });
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  await expect(inspector.getByText('"Alicia"', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => {
+    const n = window.__editTest.nodes.get('a')!;
+    return { labels: n.labels, exact: String(n.properties.exact), flag: n.properties.flag, blank: Object.hasOwn(n.properties, 'blank'), newKey: n.properties.newKey, zero: n.properties.zero, date: String(n.properties.date), list: String(n.properties.list[0]) };
+  })).toEqual({ labels: ['New`Label'], exact: '-9223372036854775808', flag: true, blank: false, newKey: '', zero: 1.25, date: '2026-11-27', list: '9223372036854775807' });
+  await expect(page.getByLabel('Database catalog').getByRole('button', { name: 'New`Label', exact: true })).toBeVisible();
+});
+
+test('validates int64 overflow, retains failed drafts, and Cancel discards without writing', async ({ page }) => {
+  await setup(page); await editNode(page);
+  const input = panel(page).getByLabel('Value for exact', { exact: true });
+  await input.fill('not an integer');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(panel(page).getByText('Enter a whole signed 64-bit integer.', { exact: true })).toBeInViewport();
+  await input.fill('9223372036854775808');
+  await panel(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('property-validation.png') });
+  await expect(panel(page).getByText('Signed 64-bit integer must be between -9223372036854775808 and 9223372036854775807.', { exact: true }).last()).toBeInViewport();
+  expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
+  await panel(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(panel(page).getByText('9223372036854775807', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+});
+
+test('autocomplete uses prefix matching, preserves case, supports keyboard selection and Escape', async ({ page }) => {
+  await setup(page); await editNode(page);
+  const picker = panel(page).getByRole('combobox', { name: 'Add label', exact: true });
+  await picker.click(); const search = page.getByPlaceholder('Find or enter add label'); await search.fill('pe');
+  await expect(page.getByRole('option', { name: 'People', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'OtherPerson', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: 'Person', exact: true })).toHaveCount(0);
+  await search.press('ArrowDown'); await search.press('Enter');
+  await expect(panel(page).getByRole('button', { name: 'Remove label People', exact: true })).toBeVisible();
+  await picker.click(); await search.fill('person'); await search.press('Enter');
+  await expect(panel(page).getByRole('button', { name: 'Remove label person', exact: true })).toBeVisible();
+  await picker.click(); await search.fill('OtherPerson'); await search.press('Enter');
+  await expect(panel(page).getByRole('button', { name: 'Remove label OtherPerson', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await picker.click(); await search.fill('Other'); await search.press('Escape');
+  await expect(page.getByRole('option')).toHaveCount(0); await expect(panel(page).getByRole('form', { name: 'Entity draft' })).toBeVisible();
+  await panel(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+});
+
+test('dirty navigation offers Cancel, Discard and Save, including connection changes', async ({ page }) => {
+  await setup(page); await editNode(page);
+  await panel(page).getByLabel('Value for name', { exact: true }).fill('Draft');
+  await select(page, 'b');
+  await expect(page.getByRole('dialog')).toContainText('Unsaved inspector changes');
+  await page.getByRole('button', { name: 'Cancel action', exact: true }).click();
+  await expect(panel(page).getByLabel('Value for name', { exact: true })).toHaveValue('Draft');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await editNode(page); await panel(page).getByLabel('Value for name', { exact: true }).fill('Saved before disconnect');
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Disconnected', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.nodes.get('a')?.properties.name)).toBe('Saved before disconnect');
+});
+
+test('retypes the selected relationship, reconciles its identity, then deletes only that relationship', async ({ page }) => {
+  await setup(page); await selectRelationship(page);
+  await panel(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  await panel(page).getByRole('combobox', { name: 'Relationship type', exact: true }).click();
+  await page.getByPlaceholder('Find or enter relationship type').fill('knows');
+  await page.getByPlaceholder('Find or enter relationship type').press('Enter');
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await panel(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel(page).getByText('replacement:1', { exact: true })).toBeVisible();
+  await expect(panel(page).getByText('Type: knows', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => {
+    const r = window.__editTest.edges.get('replacement:1')!;
+    return { from: r.startNodeElementId, to: r.endNodeElementId, date: String(r.properties.date), exact: String(r.properties.exact), old: window.__editTest.edges.has('r') };
+  })).toEqual({ from: 'a', to: 'b', date: '2026-11-27', exact: '9223372036854775807', old: false });
+  await expect(page.getByLabel('Database catalog').getByText('knows', { exact: true })).toBeVisible();
+  await panel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Both endpoint nodes will remain');
+  await page.getByRole('button', { name: 'Delete relationship', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpRelationships('workspace').length)).toBe(0);
+  expect(await page.evaluate(() => [...window.__editTest.nodes.keys()])).toEqual(['a', 'b', 'hidden']);
+});
+
+test('context deletion confirms the target and removes hidden incident edges while neighbors remain', async ({ page }) => {
+  await setup(page); const a = await point(page, 'a');
+  await page.mouse.click(a.x, a.y, { button: 'right' });
+  await page.getByRole('menuitem', { name: /^Delete/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('including relationships outside this view');
+  await page.getByRole('button', { name: 'Cancel deletion', exact: true }).click();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await panel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete node', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').map((n) => n.id))).toEqual(['node:b']);
+  expect(await page.evaluate(() => ({ nodes: [...window.__editTest.nodes.keys()], edges: window.__editTest.edges.size }))).toEqual({ nodes: ['b', 'hidden'], edges: 0 });
+});
+
+test('constraint failure preserves a dirty draft and reload explicitly discards it', async ({ page }) => {
+  await setup(page, '&editFail=constraint'); await editNode(page);
+  await panel(page).getByLabel('Value for name', { exact: true }).fill('Rejected');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('constraint');
+  await page.getByRole('button', { name: 'Cancel action', exact: true }).click();
+  await expect(panel(page).getByLabel('Value for name', { exact: true })).toHaveValue('Rejected');
+  expect(await page.evaluate(() => window.__editTest.nodes.get('a')?.properties.name)).toBe('Alice');
+  await panel(page).getByRole('button', { name: 'Reload entity and discard draft' }).click();
+  await expect(panel(page).getByText('"Alice"', { exact: true })).toBeVisible();
+});
+
+test('pending saves disable competing actions and uncertain outcomes use reads before acknowledgement', async ({ page }) => {
+  await setup(page, '&editFail=unknown&editSlow'); await editNode(page);
+  await panel(page).getByLabel('Value for name', { exact: true }).fill('Committed');
+  await panel(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Running…', exact: true })).toBeDisabled();
+  await expect(panel(page).getByRole('alert')).toContainText('uncertain');
+  await expect(panel(page).getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await panel(page).getByRole('button', { name: 'Reload entity and discard draft' }).click();
+  await expect(panel(page).getByText('"Committed"', { exact: true })).toBeVisible();
+  await panel(page).getByRole('button', { name: 'I verified the database', exact: true }).click();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(1);
+});
+
+async function quickRename(page: Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const a = await point(page, 'a'), b = await point(page, 'b');
+  await page.mouse.dblclick((a.x + b.x) / 2, (a.y + b.y) / 2);
+  await expect(page.getByRole('dialog', { name: 'Rename relationship type', exact: true })).toBeVisible();
+  const input = page.getByPlaceholder('Find or enter relationship type');
+  await expect(input).toBeFocused(); return input;
+}
+
+test('relationship double-click opens a focused type editor; Enter accepts a suggestion or a new name and commits once', async ({ page }) => {
+  await setup(page);
+  const zoom = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  const input = await quickRename(page);
+  await expect(input).toHaveValue('KNOWS');
+  await input.fill('kn');
+  await expect(page.getByRole('option', { name: 'KNOWS', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Knows', exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('relationship-type-editor.png') });
+  await input.press('ArrowDown'); await input.press('ArrowDown'); await input.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(panel(page).getByText('Type: Knows', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(1);
+  expect(await page.evaluate(() => window.__editTest.edges.get('replacement:1')?.properties.exact.toString())).toBe('9223372036854775807');
+  expect(await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(zoom, 6);
+  const second = await quickRename(page); await second.fill('Fresh`Type'); await second.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(panel(page).getByText('Type: Fresh`Type', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => ({ commits: window.__editTest.commits, edges: window.__editTest.edges.size, id: window.__editTest.edges.get('replacement:2')?.elementId }))).toEqual({ commits: 2, edges: 2, id: 'replacement:2' });
+});
+
+test('quick type editing cancels with Escape and saves the entered text through the explicit button too', async ({ page }) => {
+  await setup(page);
+  let input = await quickRename(page); await input.fill('Abandoned'); await input.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0); expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  input = await quickRename(page); await input.fill('ButtonType');
+  await page.getByRole('button', { name: 'Save type', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(panel(page).getByText('Type: ButtonType', { exact: true })).toBeVisible();
+});
+
+test('a failed quick rename shows its error in the dialog and retains the entered type', async ({ page }) => {
+  await setup(page, '&editFail=constraint');
+  const input = await quickRename(page); await input.fill('RejectedType'); await input.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Rename relationship type', exact: true });
+  await expect(dialog.getByRole('alert')).toContainText('constraint');
+  await expect(dialog.getByRole('combobox', { name: 'Relationship type', exact: true })).toContainText('RejectedType');
+  expect(await page.evaluate(() => ({ old: window.__editTest.edges.has('r'), commits: window.__editTest.commits }))).toEqual({ old: true, commits: 0 });
+  await dialog.getByRole('button', { name: 'Cancel rename', exact: true }).click();
+});

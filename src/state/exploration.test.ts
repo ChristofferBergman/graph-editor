@@ -110,14 +110,14 @@ it('adds edges and missing endpoints atomically within budgets and supports a hi
   await service.dispose();
 });
 
-it('dismisses only from the view, clears invalid selection and discards late exploration', async () => {
+it.each(['expand', 'reveal'] as const)('dismisses only from the view, clears invalid selection and discards late %s', async (kind) => {
   const gate = deferred<void>();
   let delay = false;
   const { workspace, scope, service, calls } = await setup(async (_call, consume) => {
     if (delay) await gate.promise;
     consume(row(node('a'), node('b'), relationship('ab', 'a', 'b'))); return summary();
-  });
-  await workspace.explore(scope, { kind: 'expand', nodeId: 'a' });
+  }, ['a', 'b']);
+  await workspace.explore(scope, { kind, nodeId: 'a' });
   workspace.select({ kind: 'relationship', elementId: 'ab' });
   const count = calls.length;
   workspace.dismiss({ kind: 'relationship', elementId: 'ab' });
@@ -125,10 +125,10 @@ it('dismisses only from the view, clears invalid selection and discards late exp
   expect(workspace.getSnapshot().selection).toBeNull();
   expect(calls).toHaveLength(count);
   // A subsequent explicit expansion may reveal a dismissed relationship again.
-  await workspace.explore(scope, { kind: 'expand', nodeId: 'a' });
+  await workspace.explore(scope, { kind, nodeId: 'a' });
   expect(workspace.getSnapshot().relationships.size).toBe(1);
   delay = true;
-  const pending = workspace.explore(scope, { kind: 'expand', nodeId: 'a' });
+  const pending = workspace.explore(scope, { kind, nodeId: 'a' });
   workspace.dismiss({ kind: 'node', elementId: 'a' });
   gate.resolve(); await pending;
   expect([...workspace.getSnapshot().nodes.keys()]).toEqual(['b']);
@@ -151,18 +151,18 @@ it('rejects old exploration after a query starts or the connection changes', asy
   await service.dispose();
 });
 
-it('discards partial failed reads, keeps query success, and retries only when requested', async () => {
+it.each(['expand', 'reveal'] as const)('discards partial failed %s reads, keeps query success, and retries only when requested', async (kind) => {
   let attempts = 0;
   const { workspace, scope, service } = await setup(async (_call, consume) => {
     attempts++; consume(row(node('a'), node('b'), relationship('ab', 'a', 'b')));
     if (attempts === 1) throw new Error('Read denied');
     return summary();
-  });
-  await workspace.explore(scope, { kind: 'expand', nodeId: 'a' });
+  }, ['a', 'b']);
+  await workspace.explore(scope, { kind, nodeId: 'a' });
   expect(attempts).toBe(1);
   expect(workspace.getSnapshot()).toMatchObject({ phase: 'success', problem: null, exploration: { phase: 'error', message: 'Read denied' } });
   expect(workspace.getSnapshot().relationships.size).toBe(0);
-  await workspace.explore(scope, { kind: 'expand', nodeId: 'a' });
+  await workspace.explore(scope, { kind, nodeId: 'a' });
   expect(workspace.getSnapshot().relationships.size).toBe(1);
   await service.dispose();
 });
@@ -178,5 +178,38 @@ it('samples an exact hostile label using a dynamic parameter, read routing and L
   expect([...workspace.getSnapshot().nodes.keys()]).toEqual(['sample']);
   expect(workspace.getSnapshot().resultSource).toContain(label);
   expect(workspace.getSnapshot().resultVersion).toBe(2);
+  await service.dispose();
+});
+
+it.each(['canvas', 'node'] as const)('loads every %s reveal relationship in one read beyond both page and graph budgets', async (scopeKind) => {
+  const visibleIds = ['a', 'b', 'c', ...Array.from({ length: 60 }, (_, index) => `neighbor:${index}`)];
+  const { workspace, scope, service, calls } = await setup(async (call, consume) => {
+    expect(call.text).toBe(revealStatement); expect(call.text).not.toMatch(/\bLIMIT\b/i);
+    expect(call.parameters).not.toHaveProperty('limit');
+    // More edges than the old 25-row page and default 5,000-edge display cap.
+    for (let index = 0; index < 5100; index++) consume(row(node('a'), node('b'), relationship(`parallel:${index}`, 'a', 'b')));
+    for (const id of visibleIds.slice(3)) consume(row(node('a'), node(id), relationship(`star:${id}`, 'a', id)));
+    consume(row(node('b'), node('a'), relationship('incoming', 'b', 'a')));
+    consume(row(node('a'), relationship('self', 'a', 'a')));
+    consume(row(node('b'), node('c'), relationship('other', 'b', 'c')));
+    consume(row(node('a'), node('outside'), relationship('outside', 'a', 'outside')));
+    return summary();
+  }, visibleIds);
+  workspace.setExplorationBudget({ nodes: 1, relationships: 1 });
+  workspace.select({ kind: 'node', elementId: 'a' });
+  workspace.movePositions(new Map([['a', { x: 123, y: 456 }]]));
+  const request = scopeKind === 'node' ? { kind: 'reveal' as const, nodeId: 'a' } : { kind: 'reveal' as const };
+  const before = workspace.getSnapshot();
+  await workspace.explore(scope, request);
+  const result = workspace.getSnapshot();
+  expect(result.relationships.size).toBe(scopeKind === 'node' ? 5162 : 5163);
+  expect([...result.nodes.keys()]).toEqual(visibleIds);
+  expect(result.selection).toEqual(before.selection); expect(result.positions).toBe(before.positions);
+  expect(result.exploration).toMatchObject({ phase: 'success', hasMore: false, budgetBlocked: false });
+  expect(result.exploration.message).toContain('are loaded');
+  expect(calls.filter((call) => call.mode === 'READ')).toHaveLength(1);
+  await workspace.explore(scope, request);
+  expect(workspace.getSnapshot().relationships.size).toBe(result.relationships.size);
+  expect(calls.at(-1)?.parameters.excludedIds).toHaveLength(result.relationships.size);
   await service.dispose();
 });

@@ -5,12 +5,14 @@ import type { MouseEventCallbacks } from '@neo4j-nvl/react';
 import type { CreationRequest } from '../../neo4j/creationOperations';
 import type { GraphPosition } from '../../state/workspace';
 import { clientToWorld, DrawingGate } from './drawing';
+import { pauseForce, resumeForce } from './forceLayout';
 
 /** Keep temporary NVL entities out of canonical state and all database commands. */
-export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreate, onTakeControl, onMove }: {
+export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreate, onTakeControl, onMove, onLayoutState }: {
   nvl: RefObject<NVL | null>; nodes: Node[]; relationships: Relationship[]; enabled: boolean;
   onCreate: (request: CreationRequest) => void; onTakeControl: () => void;
   onMove: (positions: ReadonlyMap<string, GraphPosition>) => void;
+  onLayoutState: (state: 'moving' | 'paused') => void;
 }) {
   const gate = useRef(new DrawingGate());
   const active = useRef(false);
@@ -40,8 +42,9 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
       if (lifetime.current !== currentLifetime) return;
       instanceRef.current?.removeRelationshipsWithIds(previewEdges);
       instanceRef.current?.removeNodesWithIds(previewNodes);
+      if (instanceRef.current) { onLayoutState('moving'); resumeForce(instanceRef.current, instanceRef.current.getNodePositions().filter((node) => knownNodes.has(node.id))); }
     });
-  }, []);
+  }, [onLayoutState]);
   const cancel = useCallback(() => {
     gate.current.cancel(); active.current = false;
     clearPreview(); setGesture('idle'); setDrawingEnabled(false);
@@ -67,14 +70,15 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
   }, [cancel]);
   useEffect(() => { if (!enabled && active.current) cancel(); }, [enabled, cancel]);
 
-  const allowed = enabled && drawingEnabled && gesture !== 'moving';
+  const allowed = enabled && drawingEnabled;
   const callbacks: MouseEventCallbacks = {
     onHoverNodeMargin: allowed,
-    onDragStart: () => {
+    onDragStart: (dragged) => {
       onTakeControl(); setGesture('moving');
-      moveStart.current = new Map(nvl.current?.getNodePositions().map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]));
+      const ids = new Set(dragged.map((node) => node.id));
+      moveStart.current = new Map(nvl.current?.getNodePositions().filter((node) => ids.has(node.id)).map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]));
     },
-    onDragEnd: () => {
+    onDragEnd: (dragged) => {
       setGesture('idle');
       const started = moveStart.current; moveStart.current = null;
       if (!started) return;
@@ -85,8 +89,14 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
       })
         .map((node) => [node.id.slice('node:'.length), { x: node.x ?? 0, y: node.y ?? 0 }] as const);
       if (positions?.length) onMove(new Map(positions));
+      const instance = nvl.current;
+      if (instance) {
+        onLayoutState('moving');
+        const ids = new Set(dragged.map((node) => node.id));
+        resumeForce(instance, instance.getNodePositions().filter((node) => ids.has(node.id)));
+      }
     },
-    onDrawStarted: allowed ? () => { gate.current.start(); active.current = true; onTakeControl(); setGesture('drawing'); } : false,
+    onDrawStarted: allowed ? () => { gate.current.start(); active.current = true; onTakeControl(); if (nvl.current) pauseForce(nvl.current); onLayoutState('paused'); setGesture('drawing'); } : false,
     onDrawEnded: allowed ? (edge, target, event) => {
       const candidate = gate.current.finish(edge, target, new Set(canonical.current.nodes.map((node) => node.id)));
       active.current = false; setGesture('idle'); clearPreview();

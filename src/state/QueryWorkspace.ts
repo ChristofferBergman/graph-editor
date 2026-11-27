@@ -14,6 +14,9 @@ import { CreationFailure, createGraphData, reconcileCreation } from '../neo4j/cr
 import type { CreatedGraph, CreationRequest } from '../neo4j/creationOperations';
 import { creationBlocked, creationPending, emptyCreation } from './creation';
 import type { CreationState } from './creation';
+import { InspectorController, inspectorPending } from './InspectorController';
+import type { EntitySelection } from './inspectorDraft';
+import type { SavedEntity } from '../neo4j/entityOperations';
 
 export interface QueryProblem { message: string; code?: string; uncertain: boolean }
 export interface QueryState extends WorkspaceState {
@@ -26,10 +29,11 @@ export interface QueryState extends WorkspaceState {
   exploration: ExplorationState;
   explorationBudget: DisplayBudget;
   creation: CreationState;
+  metadataRevision: number;
 }
 export function emptyQueryState(connectionGeneration: number): QueryState {
   return { ...emptyWorkspace(connectionGeneration), phase: 'idle', outcome: null, problem: null, scopeNotice: null, resultVersion: 0,
-    resultSource: null, exploration: emptyExploration(), explorationBudget: { ...defaultDisplayBudget }, creation: emptyCreation() };
+    resultSource: null, exploration: emptyExploration(), explorationBudget: { ...defaultDisplayBudget }, creation: emptyCreation(), metadataRevision: 0 };
 }
 export function queryProblem(error: unknown): QueryProblem {
   const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
@@ -41,6 +45,7 @@ export function queryProblem(error: unknown): QueryProblem {
 
 /** Owns committed query results; partial records never enter visible graph state. */
 export class QueryWorkspace {
+  readonly inspector: InspectorController;
   private state: QueryState;
   private request = 0;
   private explorationRequest = 0;
@@ -52,6 +57,18 @@ export class QueryWorkspace {
   private readonly listeners = new Set<() => void>();
   constructor(private readonly connection: ConnectionService) {
     this.state = emptyQueryState(connection.getSnapshot().generation);
+    this.inspector = new InspectorController(connection, {
+      snapshot: this.getSnapshot,
+      busy: () => this.state.phase === 'running' || this.state.phase === 'refreshing' || creationBlocked(this.state.creation),
+      prepare: () => {
+        this.explorationRequest++;
+        this.publish({ ...this.state, generation: this.state.generation + 1, exploration: emptyExploration() });
+        return this.state.generation;
+      },
+      apply: (saved) => this.applySavedEntity(saved),
+      remove: (selection) => { this.removeVisible(selection, `Deleted ${selection.kind} from the database.`); this.publish({ ...this.state, metadataRevision: this.state.metadataRevision + 1 }); },
+      notice: (scopeNotice) => this.publish({ ...this.state, scopeNotice }),
+    });
   }
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => {
@@ -59,7 +76,7 @@ export class QueryWorkspace {
     return () => { this.listeners.delete(listener); };
   };
   private publish(state: QueryState) { this.state = state; for (const listener of this.listeners) listener(); }
-  private busy() { return this.state.phase === 'running' || this.state.phase === 'refreshing' || creationPending(this.state.creation); }
+  private busy() { return this.state.phase === 'running' || this.state.phase === 'refreshing' || creationPending(this.state.creation) || inspectorPending(this.inspector.getSnapshot()); }
   private completionNotice(scope: ConnectionScope, summary: StatementSummary) {
     const counts = Object.entries(summary.updates).map(([name, count]) => `${name}: ${count}`);
     if (summary.systemUpdates) counts.push(`systemUpdates: ${summary.systemUpdates}`);
@@ -72,6 +89,7 @@ export class QueryWorkspace {
     const interrupted = this.state.phase === 'running';
     const source = this.activeScope;
     const confirmed = this.activeSummary;
+    const inspectorNotice = this.inspector.reset();
     const creationNotice = creationPending(this.state.creation) || this.state.creation.phase === 'unresolved'
       ? `The connection changed while a visual creation was pending or unverified. It may have committed on ${this.unresolved?.scope.url ?? this.connection.getSnapshot().details.url} (database ${this.unresolved?.scope.database ?? 'the previous database'}). Check that database before creating again.` : null;
     this.request++;
@@ -80,22 +98,37 @@ export class QueryWorkspace {
     this.unresolved = null;
     this.activeScope = null;
     this.activeSummary = null;
-    this.publish({ ...emptyQueryState(generation), scopeNotice: creationNotice ?? (interrupted && this.activeMode === 'READ' ? 'The connection changed; the pending label sample was discarded.' : interrupted
+    this.publish({ ...emptyQueryState(generation), scopeNotice: inspectorNotice ?? creationNotice ?? (interrupted && this.activeMode === 'READ' ? 'The connection changed; the pending label sample was discarded.' : interrupted
       ? source && confirmed ? this.completionNotice(source, confirmed)
         : `The connection changed while a query was running${source ? ` on ${source.url} (database ${source.database})` : ''}. Any writes may have committed. Check that database before running the statement again.`
       : this.state.scopeNotice) });
   };
-  dispose = () => { this.request++; this.explorationRequest++; this.creationRequest++; };
+  dispose = () => { this.request++; this.explorationRequest++; this.creationRequest++; this.inspector.dispose(); };
   dismissNotice = () => { this.publish({ ...this.state, scopeNotice: null }); };
 
-  select = (selection: WorkspaceState['selection']) => {
+  select = (requested: WorkspaceState['selection']) => {
+    const selection = requested ? this.inspector.resolve(requested) : null;
+    if (selection?.kind === this.state.selection?.kind && selection?.elementId === this.state.selection?.elementId) return;
     if (selection && !(selection.kind === 'node' ? this.state.nodes : this.state.relationships).has(selection.elementId)) return;
+    if (this.inspector.protect('change selection', () => this.select(requested))) return;
     this.publish({ ...this.state, selection });
   };
   movePositions = (moved: ReadonlyMap<string, { x: number; y: number }>) => {
     const positions = new Map(this.state.positions);
     for (const [id, position] of moved) if (this.state.nodes.has(id) && [position.x, position.y].every(Number.isFinite)) positions.set(id, position);
     this.publish({ ...this.state, positions });
+  };
+
+  renameRelationshipType = (id: string) => {
+    if (this.busy() || creationBlocked(this.state.creation) || this.inspector.getSnapshot().phase === 'unresolved') return;
+    const selection = this.inspector.resolve({ kind: 'relationship', elementId: id });
+    if (!this.state.relationships.has(selection.elementId)) return;
+    this.inspector.navigate('rename this relationship type', () => {
+      const target = this.inspector.resolve(selection);
+      if (!this.state.relationships.has(target.elementId)) return;
+      this.publish({ ...this.state, selection: target });
+      this.inspector.beginTypeRename();
+    });
   };
 
   async run(scope: ConnectionScope, text: string, parameterText: string, budget: DisplayBudget) {
@@ -109,11 +142,13 @@ export class QueryWorkspace {
       this.publish({ ...this.state, phase: 'error', problem: { ...queryProblem(error), uncertain: false } });
       return;
     }
+    if (this.inspector.protect('run this query', () => { void this.run(scope, text, parameterText, budget); })) return;
     await this.submit(scope, text, parameters, budget, 'WRITE', null);
   }
 
   sampleLabel = async (scope: ConnectionScope, label: string) => {
     if (this.busy() || !this.connection.isCurrent(scope)) return;
+    if (this.inspector.protect('load a label sample', () => { void this.sampleLabel(scope, label); })) return;
     await this.submit(scope, sampleLabelStatement, { label }, this.state.explorationBudget, 'READ', `Label sample: ${label} (up to 25 nodes)`);
   };
 
@@ -131,6 +166,7 @@ export class QueryWorkspace {
         else if (mode === 'WRITE') this.publish({ ...this.state, scopeNotice: this.completionNotice(scope, summary) });
       }, mode);
       if (!current() || !this.connection.isCurrent(scope)) return;
+      this.inspector.graphReplaced();
       this.publish({ ...this.state, nodes: outcome.nodes, relationships: outcome.relationships, selection: null,
         outcome, phase: 'success', problem: null, resultVersion: this.state.resultVersion + 1, resultSource: source, explorationBudget: { ...budget }, positions: new Map() });
     } catch (error) {
@@ -144,6 +180,7 @@ export class QueryWorkspace {
   async refresh(scope: ConnectionScope) {
     const previous = this.state.outcome;
     if (this.busy() || !previous || !this.connection.isCurrent(scope)) return;
+    if (this.inspector.protect('refresh graph endpoints', () => { void this.refresh(scope); })) return;
     const token = ++this.request;
     this.explorationRequest++;
     const current = () => token === this.request;
@@ -168,9 +205,14 @@ export class QueryWorkspace {
     }
   };
 
-  dismiss = (selection: NonNullable<WorkspaceState['selection']>) => {
-    if (creationPending(this.state.creation)) return;
+  dismiss = (requested: NonNullable<WorkspaceState['selection']>) => {
+    if (creationPending(this.state.creation) || inspectorPending(this.inspector.getSnapshot())) return;
+    const selection = this.inspector.resolve(requested);
     if (!(selection.kind === 'node' ? this.state.nodes : this.state.relationships).has(selection.elementId)) return;
+    if (this.inspector.protect('dismiss this entity', () => this.dismiss(requested))) return;
+    this.removeVisible(selection, 'Dismissed from this view. No database data was changed.');
+  };
+  private removeVisible(selection: EntitySelection, message: string) {
     const nodes = new Map(this.state.nodes);
     const relationships = new Map(this.state.relationships);
     const positions = new Map(this.state.positions);
@@ -189,8 +231,16 @@ export class QueryWorkspace {
     this.publish({ ...this.state, nodes, relationships, positions, selection: validSelection, generation: this.state.generation + 1,
       phase: this.state.phase === 'refreshing' ? 'success' : this.state.phase,
       outcome: this.state.outcome ? { ...this.state.outcome, pendingRelationships } : null,
-      exploration: { ...emptyExploration(), message: 'Dismissed from this view. No database data was changed.' } });
-  };
+      exploration: { ...emptyExploration(), message } });
+  }
+
+  private applySavedEntity(saved: SavedEntity) {
+    const nodes = new Map(this.state.nodes); const relationships = new Map(this.state.relationships);
+    if (saved.previous.kind === 'relationship' && saved.previous.elementId !== saved.selection.elementId) relationships.delete(saved.previous.elementId);
+    for (const [id, node] of saved.graph.nodes) nodes.set(id, node);
+    for (const [id, edge] of saved.graph.relationships) relationships.set(id, edge);
+    this.publish({ ...this.state, nodes, relationships, selection: saved.selection, metadataRevision: this.state.metadataRevision + 1 });
+  }
 
   explore = async (scope: ConnectionScope, request: ExplorationRequest) => {
     if (this.busy() || this.state.exploration.phase === 'loading' || !this.connection.isCurrent(scope) ||
@@ -208,7 +258,9 @@ export class QueryWorkspace {
       const addedEdges = merged.relationships.size - this.state.relationships.size;
       this.publish({ ...this.state, nodes: merged.nodes, relationships: merged.relationships,
         exploration: { phase: 'success', request, hasMore: result.hasMore || merged.budgetBlocked, budgetBlocked: merged.budgetBlocked,
-          message: `Added ${addedNodes} nodes and ${addedEdges} relationships.${result.hasMore || merged.budgetBlocked ? ' The view is incomplete.' : ' No more relationships found for this scope.'}` } });
+          message: request.kind === 'reveal'
+            ? `Added ${addedEdges} relationships. All ${request.nodeId === undefined ? 'relationships between visible nodes' : 'incident relationships with visible endpoints'} are loaded.`
+            : `Added ${addedNodes} nodes and ${addedEdges} relationships.${result.hasMore || merged.budgetBlocked ? ' The view is incomplete.' : ' No more relationships found for this scope.'}` } });
     } catch (error) {
       if (!current() || !this.connection.isCurrent(scope) || error instanceof StaleConnectionError) return;
       this.publish({ ...this.state, exploration: { ...emptyExploration(), request, phase: 'error', message: queryProblem(error).message } });
@@ -223,11 +275,13 @@ export class QueryWorkspace {
     for (const [id, edge] of created.relationships) relationships.set(id, edge);
     if (created.newNodeId && 'position' in request) positions.set(created.newNodeId, request.position);
     this.publish({ ...this.state, nodes, relationships, positions, selection: created.selection,
+      metadataRevision: this.state.metadataRevision + 1,
       creation: { ...emptyCreation(), phase: 'success', message: `Saved ${request.kind === 'node' ? 'a new unlabeled node' : request.kind === 'relationship' ? 'an outgoing UNNAMED relationship' : 'a new unlabeled node and outgoing UNNAMED relationship'}.${created.cleanupFailed ? ' The save completed, but session cleanup reported a problem.' : ''}` } });
   }
 
   create = async (scope: ConnectionScope, request: CreationRequest): Promise<boolean> => {
-    if (this.busy() || creationBlocked(this.state.creation) || !this.connection.isCurrent(scope)) return false;
+    if (this.busy() || creationBlocked(this.state.creation) || this.inspector.getSnapshot().phase === 'unresolved' || !this.connection.isCurrent(scope)) return false;
+    if (this.inspector.protect('create graph data', () => { void this.create(scope, request); })) return false;
     const error = request.kind !== 'node' && (!this.state.nodes.has(request.from) || (request.kind === 'relationship' && !this.state.nodes.has(request.to)))
       ? 'A drawing endpoint is no longer visible. Refresh the graph before creating.'
       : 'position' in request && ![request.position.x, request.position.y].every(Number.isFinite) ? 'The canvas position is invalid.'

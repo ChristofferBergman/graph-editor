@@ -115,3 +115,13 @@ footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 .empty-graph-stage[data-gesture='moving'] { cursor: grabbing; }
 .canvas-empty { pointer-events: none; }
 .canvas-empty button { pointer-events: auto; }
+.inspector-form { display: grid; gap: 12px; }
+.draft-labels { display: flex; flex-wrap: wrap; gap: 6px; }
+.draft-labels .label-chip { display: inline-flex; align-items: center; gap: 4px; }
+.draft-property { min-width: 0; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
+.draft-property legend { max-width: 100%; overflow-wrap: anywhere; font-weight: 600; padding: 0 4px; }
+.native-property, .entity-id { overflow-wrap: anywhere; white-space: pre-wrap; }
+.inspector-feedback { padding: 10px; margin-bottom: 12px; background: var(--canvas); border-radius: 6px; }
+.inspector-feedback > * + * { margin-top: 8px; }
+.relationship-type-content { min-height: min(360px, 55dvh); }
+.relationship-type-content > * + * { margin-top: 12px; }

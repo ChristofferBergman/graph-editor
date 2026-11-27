@@ -1,0 +1,109 @@
+import { expect, it } from 'vitest';
+import { entityFixture } from '../../tests/entityFixtures';
+import { fixtureConnection } from '../../tests/queryFixtures';
+import { ConnectionService } from '../neo4j/ConnectionService';
+import { QueryWorkspace } from './QueryWorkspace';
+
+async function setup() {
+  const db = entityFixture(), service = new ConnectionService(() => db.driver);
+  await service.connect(fixtureConnection);
+  const scope = service.getSnapshot().scope!;
+  const queries = new QueryWorkspace(service); service.subscribe(queries.syncConnection);
+  await queries.run(scope, 'MATCH (n) RETURN n', '{}', { nodes: 100, relationships: 100 });
+  queries.select({ kind: 'node', elementId: 'a' }); queries.inspector.begin();
+  const inspector = queries.inspector;
+  const edit = (text = 'Edited') => { const row = inspector.getSnapshot().draft?.rows.find((r) => r.key === 'name'); if (!row) throw new Error('No name row'); inspector.property(row.id, { text }); };
+  return { db, service, scope, queries, inspector, edit };
+}
+it('protects dirty selection with Cancel, Discard and Save, executing held actions only once', async () => {
+  const { db, queries, inspector, edit } = await setup(); edit();
+  queries.select({ kind: 'node', elementId: 'b' });
+  expect(queries.getSnapshot().selection?.elementId).toBe('a'); expect(inspector.getSnapshot().navigation).toBe('change selection');
+  await inspector.resolveNavigation('cancel'); expect(inspector.getSnapshot().draft).not.toBeNull();
+  queries.select({ kind: 'node', elementId: 'b' }); await inspector.resolveNavigation('discard');
+  expect(queries.getSnapshot().selection?.elementId).toBe('b'); expect(db.commits).toBe(0);
+  queries.select({ kind: 'node', elementId: 'a' }); inspector.begin(); edit();
+  queries.select({ kind: 'node', elementId: 'b' }); await inspector.resolveNavigation('save'); await inspector.resolveNavigation('save');
+  expect(queries.getSnapshot().selection?.elementId).toBe('b'); expect(db.commits).toBe(1); expect(db.nodes.get('a')?.properties.name).toBe('Edited');
+});
+it('holds query, dismissal and connection intents until the draft is resolved', async () => {
+  const { queries, inspector, edit, scope, service } = await setup(); edit();
+  const version = queries.getSnapshot().resultVersion;
+  await queries.run(scope, 'RETURN n', '{}', { nodes: 100, relationships: 100 });
+  expect(queries.getSnapshot().resultVersion).toBe(version); await inspector.resolveNavigation('cancel');
+  queries.dismiss({ kind: 'node', elementId: 'a' }); expect(queries.getSnapshot().nodes.has('a')).toBe(true); await inspector.resolveNavigation('cancel');
+  inspector.navigate('disconnect', service.disconnect); expect(service.getSnapshot().scope).not.toBeNull();
+  await inspector.resolveNavigation('discard'); expect(service.getSnapshot().scope).toBeNull(); expect(queries.getSnapshot().nodes.size).toBe(0);
+});
+it('keeps draft and canonical entities on rejected Save; reload explicitly discards the draft', async () => {
+  const { db, inspector, queries, edit } = await setup(); edit(); db.controls.failure = 'constraint';
+  expect(await inspector.save()).toBe(false); expect(inspector.getSnapshot().phase).toBe('error'); expect(inspector.getSnapshot().draft?.rows.find((r) => r.key === 'name')?.text).toBe('Edited');
+  expect(queries.getSnapshot().nodes.get('a')?.properties.name).toBe('Alice');
+  await inspector.reload(); expect(inspector.getSnapshot().draft).toBeNull(); expect(queries.getSnapshot().nodes.get('a')?.properties.name).toBe('Alice');
+});
+it('remaps selection and queued deletion to the committed replacement relationship', async () => {
+  const { db, inspector, queries } = await setup(); inspector.cancel(); queries.select({ kind: 'relationship', elementId: 'r' }); inspector.begin(); inspector.update((d) => ({ ...d, type: 'NEW_TYPE' }));
+  inspector.requestDelete({ kind: 'relationship', elementId: 'r' }); await inspector.resolveNavigation('save');
+  const replacement = queries.getSnapshot().selection?.elementId;
+  expect(replacement).toBe('replacement:1'); expect(inspector.getSnapshot().deleteTarget?.elementId).toBe(replacement);
+  expect(queries.getSnapshot().relationships.has('r')).toBe(false);
+  await inspector.confirmDelete(); expect(db.edges.has('replacement:1')).toBe(false); expect(db.nodes.size).toBe(3); expect(queries.getSnapshot().nodes.size).toBe(2);
+});
+it('requires confirmation, leaves graph intact on delete failure, and removes only the selected scope on success', async () => {
+  const { db, inspector, queries } = await setup(); inspector.cancel();
+  inspector.requestDelete({ kind: 'node', elementId: 'a' }); expect(db.calls).toHaveLength(0);
+  inspector.cancelDelete(); expect(queries.getSnapshot().nodes.size).toBe(2);
+  inspector.requestDelete({ kind: 'node', elementId: 'a' }); db.controls.failure = 'authorization';
+  await inspector.confirmDelete(); expect(queries.getSnapshot().nodes.size).toBe(2); expect(inspector.getSnapshot().phase).toBe('error');
+  db.controls.failure = null; inspector.requestDelete({ kind: 'node', elementId: 'a' }); await inspector.confirmDelete();
+  expect([...queries.getSnapshot().nodes.keys()]).toEqual(['b']); expect(queries.getSnapshot().relationships.size).toBe(0); expect(db.nodes.has('hidden')).toBe(true);
+});
+it('does not retry an uncertain replacement; reads the candidate identity and preserves the lock until acknowledged', async () => {
+  const { db, inspector, queries } = await setup(); inspector.cancel(); queries.select({ kind: 'relationship', elementId: 'r' }); inspector.begin(); inspector.update((d) => ({ ...d, type: 'NEW_TYPE' }));
+  db.controls.failure = 'unknown'; await inspector.save();
+  expect(inspector.getSnapshot().phase).toBe('unresolved'); expect(queries.getSnapshot().relationships.has('r')).toBe(true);
+  await inspector.save(); expect(db.commits).toBe(1);
+  await inspector.reload(); expect(queries.getSnapshot().selection?.elementId).toBe('replacement:1'); expect(inspector.getSnapshot().phase).toBe('unresolved');
+  inspector.acknowledge(); expect(inspector.getSnapshot().phase).toBe('idle'); expect(db.commits).toBe(1);
+});
+it('never applies a late confirmed commit to a disconnected graph', async () => {
+  const { db, inspector, queries, service, edit } = await setup(); edit(); db.controls.delay = 30;
+  const saving = inspector.save(); service.disconnect(); await saving;
+  expect(db.commits).toBe(1); expect(queries.getSnapshot().nodes.size).toBe(0); expect(queries.getSnapshot().scopeNotice).toContain('committed'); expect(inspector.getSnapshot().draft).toBeNull();
+});
+it('retains dirty navigation and the failed draft when its Save fails', async () => {
+  const { db, inspector, queries, edit } = await setup(); edit(); db.controls.failure = 'constraint';
+  queries.select({ kind: 'node', elementId: 'b' }); await inspector.resolveNavigation('save');
+  expect(inspector.getSnapshot().navigation).toBe('change selection'); expect(inspector.getSnapshot().draft).not.toBeNull(); expect(queries.getSnapshot().selection?.elementId).toBe('a');
+});
+
+it('quick type rename saves only the type, reconciles identity, and treats an unchanged name as a no-op', async () => {
+  const { db, inspector, queries } = await setup(); inspector.cancel();
+  queries.renameRelationshipType('r');
+  expect(inspector.getSnapshot().typeRename).toBe(true);
+  expect(queries.getSnapshot().selection).toEqual({ kind: 'relationship', elementId: 'r' });
+  expect(await inspector.saveType('KNOWS')).toBe(true); expect(db.commits).toBe(0);
+  queries.renameRelationshipType('r');
+  expect(await inspector.saveType('NewType')).toBe(true);
+  expect(queries.getSnapshot().selection?.elementId).toBe('replacement:1'); expect(inspector.getSnapshot().typeRename).toBe(false);
+  expect(db.calls[1]?.parameters).toMatchObject({ patch: {}, removed: [], type: 'NewType' });
+  expect(db.edges.get('replacement:1')?.properties.name).toBe('edge');
+});
+it('quick rename protects a dirty inspector and follows the replacement identity after Save', async () => {
+  const { db, inspector, queries } = await setup(); inspector.cancel();
+  queries.select({ kind: 'relationship', elementId: 'r' }); inspector.begin(); inspector.update((d) => ({ ...d, type: 'FirstType' }));
+  queries.renameRelationshipType('r'); expect(inspector.getSnapshot().navigation).toBe('rename this relationship type');
+  expect(inspector.getSnapshot().typeRename).toBe(false);
+  await inspector.resolveNavigation('cancel'); expect(inspector.getSnapshot().draft?.type).toBe('FirstType');
+  queries.renameRelationshipType('r'); await inspector.resolveNavigation('save');
+  expect(db.commits).toBe(1); expect(inspector.getSnapshot().typeRename).toBe(true); expect(inspector.getSnapshot().draft?.selection.elementId).toBe('replacement:1');
+  inspector.cancel(); expect(inspector.getSnapshot().draft).toBeNull(); expect(db.commits).toBe(1);
+});
+it('quick rename retains rejected input and blocks repeated requests with an uncertain commit', async () => {
+  const { db, inspector, queries } = await setup(); inspector.cancel(); queries.renameRelationshipType('r');
+  db.controls.failure = 'constraint'; expect(await inspector.saveType('RejectedType')).toBe(false);
+  expect(inspector.getSnapshot()).toMatchObject({ typeRename: true, phase: 'error', draft: { type: 'RejectedType' } });
+  expect(db.edges.has('r')).toBe(true); db.controls.failure = 'unknown';
+  await inspector.saveType('UncertainType'); await inspector.saveType('UncertainType');
+  expect(db.commits).toBe(1); expect(inspector.getSnapshot().phase).toBe('unresolved');
+});

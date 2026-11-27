@@ -13,6 +13,7 @@ export function queryDriver(stream: (call: StreamCall, consume: RecordConsumer) 
     verifyConnectivity: async () => undefined,
     inspect: async () => ({ database: 'test-home', server: 'Neo4j/2025.06.2', cypher: '25' }),
     withReadSession: async () => { throw new Error('Use the stream fixture'); },
+    mutate: async () => { throw new Error('No mutation configured'); },
     stream: async (database, text, parameters, consume, mode) => stream({ database, text, parameters, mode }, consume),
     close: async () => undefined,
   };

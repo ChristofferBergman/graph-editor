@@ -2,6 +2,8 @@ import neo4j from 'neo4j-driver';
 import type { Session } from 'neo4j-driver';
 import type { ConnectionInput } from './connectionDetails';
 import type { StatementSummary, RecordConsumer, QueryParameters } from './queryTypes';
+import { MutationFailure, errorCode, errorMessage } from './mutationTypes';
+import type { MutationResult, MutationTransaction } from './mutationTypes';
 
 export interface DatabaseInfo {
   database: string;
@@ -15,6 +17,7 @@ export interface DriverConnection {
   inspect(database?: string): Promise<DatabaseInfo>;
   withReadSession<T>(database: string, work: (session: Session) => Promise<T>): Promise<T>;
   stream(database: string, text: string, parameters: QueryParameters, consume: RecordConsumer, mode: 'READ' | 'WRITE'): Promise<StatementSummary>;
+  mutate<T>(database: string, work: (tx: MutationTransaction) => Promise<T>): Promise<MutationResult<T>>;
   close(): Promise<void>;
 }
 
@@ -51,6 +54,26 @@ export const createDriverConnection: DriverFactory = (input) => {
       } finally { await session.close(); }
     },
     withReadSession,
+    mutate: async (database, work) => {
+      const session = driver.session({ database, defaultAccessMode: neo4j.session.WRITE, bookmarkManager: bookmarks, disableAutoCommitRetries: true });
+      let tx;
+      let value;
+      let committing = false;
+      try {
+        tx = await session.beginTransaction();
+        value = await work(tx);
+        committing = true;
+        await tx.commit();
+      } catch (error) {
+        if (tx && !committing) { try { await tx.rollback(); } catch { /* No commit was requested. */ } }
+        try { await session.close(); } catch { /* Keep the mutation failure. */ }
+        if (!committing) throw error;
+        throw new MutationFailure(errorMessage(error), errorCode(error)?.startsWith('Neo.ClientError.') ? 'rejected' : 'unknown', errorCode(error), value);
+      }
+      let cleanupFailed = false;
+      try { await session.close(); } catch { cleanupFailed = true; }
+      return { value, cleanupFailed };
+    },
     stream: async (database, text, parameters, consume, mode) => {
       const session = driver.session({ database, defaultAccessMode: mode, bookmarkManager: bookmarks, disableAutoCommitRetries: true, fetchSize: 250 });
       let completion: StatementSummary;

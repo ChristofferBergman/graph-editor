@@ -14,8 +14,10 @@ export const defaultConnectionDetails: ConnectionDetails = {
 
 const schemes = new Set(['neo4j:', 'neo4j+s:', 'neo4j+ssc:', 'bolt:', 'bolt+s:', 'bolt+ssc:']);
 
-/** Validate before creating a driver or putting an address into visible state. */
-export function validateConnection(input: ConnectionInput): ConnectionInput {
+export type ConnectionTarget = Pick<ConnectionDetails, 'url' | 'database'>;
+
+/** Also used to reject credentials or malformed URLs in browser preferences. */
+export function validateConnectionTarget(input: ConnectionTarget): ConnectionTarget {
   let url: URL;
   try { url = new URL(input.url.trim()); }
   catch { throw new Error('Enter a connection URL such as neo4j://localhost:7687 or neo4j+s://your-instance.databases.neo4j.io.'); }
@@ -26,11 +28,16 @@ export function validateConnection(input: ConnectionInput): ConnectionInput {
   if ((url.pathname && url.pathname !== '/') || url.search || url.hash) {
     throw new Error('Use a connection URL containing only the scheme, host and optional port. Enter the database in its own field.');
   }
+  return { url: input.url.trim().replace(/\/$/, ''), database: input.database.trim() };
+}
+
+/** Validate before creating a driver or putting an address into visible state. */
+export function validateConnection(input: ConnectionInput): ConnectionInput {
+  const target = validateConnectionTarget(input);
   if (!input.username.trim()) throw new Error('Enter a username.');
   if (!input.password) throw new Error('Enter a password.');
   return {
-    url: input.url.trim().replace(/\/$/, ''),
-    database: input.database.trim(), username: input.username.trim(), password: input.password,
+    ...target, username: input.username.trim(), password: input.password,
   };
 }
 

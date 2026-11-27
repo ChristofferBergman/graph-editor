@@ -11,8 +11,9 @@ import type { StreamCall } from '../../queryFixtures';
 import neo4j from 'neo4j-driver';
 import { expandStatement, revealStatement, sampleLabelStatement } from '../../../src/neo4j/explorationOperations';
 import { creationStatements, reconcileCreationStatement } from '../../../src/neo4j/creationOperations';
+import { entityFixture } from '../../entityFixtures';
 
-declare global { interface Window { __queryTestCalls: StreamCall[]; __explorationCompletions: number; __creationAttempts: StreamCall[]; __creationCompletions: number } }
+declare global { interface Window { __queryTestCalls: StreamCall[]; __explorationCompletions: number; __creationAttempts: StreamCall[]; __creationCompletions: number; __editTest: ReturnType<typeof entityFixture> } }
 window.__queryTestCalls = [];
 window.__explorationCompletions = 0;
 window.__creationAttempts = []; window.__creationCompletions = 0;
@@ -86,12 +87,15 @@ const driver = queryDriver(async (call, consume) => {
       const edges = explorationEdges.filter((edge) => !excluded.has(edge.elementId) &&
         (id === null || [edge.startNodeElementId, edge.endNodeElementId].includes(String(id))) &&
         (call.text === expandStatement || [edge.startNodeElementId, edge.endNodeElementId].every((id) => visible.has(id))));
-      for (const edge of edges.slice(0, 26)) consume(row(edge, explorationNodes.get(edge.startNodeElementId), explorationNodes.get(edge.endNodeElementId)));
+      for (const edge of call.text === expandStatement ? edges.slice(0, 26) : edges) consume(row(edge, explorationNodes.get(edge.startNodeElementId), explorationNodes.get(edge.endNodeElementId)));
       window.__explorationCompletions++;
       return summary();
     }
-    consume(row(richAlice));
-    if (call.text !== 'MATCH (one) RETURN one') consume(row(b, c));
+    if (params.has('dense')) consume(row([...explorationNodes.values()].filter((node) => node.elementId !== 'outside')));
+    else {
+      consume(row(richAlice));
+      if (call.text !== 'MATCH (one) RETURN one') consume(row(b, c));
+    }
     return summary();
   }
   if (call.mode === 'READ') {
@@ -116,4 +120,9 @@ const driver = queryDriver(async (call, consume) => {
 applyThemeTokens();
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing fixture root');
-createRoot(root).render(<StrictMode><NeedleThemeProvider theme="light"><App connectionService={new ConnectionService(() => driver)} /></NeedleThemeProvider></StrictMode>);
+const editing = entityFixture();
+window.__editTest = editing;
+if (params.get('editFail') === 'constraint') editing.controls.failure = 'constraint';
+if (params.get('editFail') === 'unknown') editing.controls.failure = 'unknown';
+if (params.has('editSlow')) editing.controls.delay = 650;
+createRoot(root).render(<StrictMode><NeedleThemeProvider theme="light"><App connectionService={new ConnectionService(() => params.has('edit') ? editing.driver : driver)} /></NeedleThemeProvider></StrictMode>);
