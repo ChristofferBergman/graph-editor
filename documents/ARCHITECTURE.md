@@ -123,6 +123,8 @@ Drawing keeps its public NVL callbacks and ghost previews. On start, `pauseForce
 
 Layout motion is reflected in a canvas data attribute for deterministic browser checks without a per-frame React state update. Live-force verification supersedes earlier assertions that settled nodes should remain fixed after exploration. The isolated demo/reference stays unchanged. See [the milestone 4 follow-up evidence](verification/milestone-4.md#live-force-layout-follow-up-2026-11-27).
 
+The relationship-drawing hover cue uses public `onHoverNodeMargin`, so the circle is tied to NVL's actual drawing hit test. A single pointer-transparent DOM ring follows `getNodes().clientPosition` and the canvas radius (`size * getScale()`) while hovered. Its animation frame runs only while visible; it never updates native nodes, changes hit regions, reheats forces or fits the camera. Availability/graph changes, pointer exit, window blur, camera controls, menus and gesture starts clear the cue. Body hovering and locked creation show no ring. The original NVL reference remains unchanged.
+
 ## Application structure
 
 Use the following boundaries; filenames can evolve without changing ownership:

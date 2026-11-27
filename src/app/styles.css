@@ -113,6 +113,7 @@ footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 .creation-feedback button { margin: 8px 8px 0 0; }
 .empty-graph-stage[data-gesture='drawing'] { cursor: crosshair; }
 .empty-graph-stage[data-gesture='moving'] { cursor: grabbing; }
+.relationship-drawing-hint { position: absolute; transform: translate(-50%, -50%); border: 2px solid var(--accent); border-radius: 50%; pointer-events: none; }
 .canvas-empty { pointer-events: none; }
 .canvas-empty button { pointer-events: auto; }
 .inspector-form { display: grid; gap: 12px; }

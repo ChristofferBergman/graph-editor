@@ -10,9 +10,9 @@ import { GraphCanvas } from './GraphCanvas';
 
 const mock = vi.hoisted(() => ({
   render: vi.fn<(props: InteractiveNvlWrapperProps) => void>(),
-  nvl: { fit: vi.fn(), setZoom: vi.fn(), setLayout: vi.fn(), unPinNode: vi.fn(), setNodePositions: vi.fn(), getPan: () => ({ x: 0, y: 0 }), setPan: vi.fn(), getNodeById: (id: string) => ({ id }), getScale: () => 1, isLayoutMoving: () => false, getNodePositions: () => [{ id: 'node:a', x: 0, y: 0 }] },
+  nvl: { fit: vi.fn(), setZoom: vi.fn(), setLayout: vi.fn(), unPinNode: vi.fn(), setNodePositions: vi.fn(), getPan: () => ({ x: 0, y: 0 }), setPan: vi.fn(), getNodeById: (id: string) => ({ id }), getScale: () => 1, isLayoutMoving: () => false, getNodePositions: () => [{ id: 'node:a', x: 0, y: 0 }], getNodes: () => [{ id: 'node:a', size: 32, clientPosition: { x: 120, y: 90 } }] },
 }));
-// Only the viewport policy is tested here; real NVL gestures run in Chrome.
+// Adapter policies are tested here; real NVL gestures run in Chrome.
 vi.mock('@neo4j-nvl/react', () => ({
   InteractiveNvlWrapper: ({ ref, ...props }: InteractiveNvlWrapperProps & { ref: Ref<Pick<NVL, 'fit' | 'setZoom' | 'getScale'>> }) => {
     useImperativeHandle(ref, () => mock.nvl);
@@ -92,4 +92,22 @@ it('seeds new nodes once without pinning them or replaying saved coordinates on 
   expect(mock.nvl.setNodePositions).toHaveBeenCalledTimes(1);
   expect(callbacks().positions).toBeUndefined();
   expect(callbacks().nodes[0]?.pinned).not.toBe(true);
+});
+
+it('clears the edge hover cue when creation locks and waits for a fresh hover when unlocked', () => {
+  const workspace = { ...emptyWorkspace(1), nodes: new Map([['a', { elementId: 'a', labels: [], properties: {} }]]) };
+  const props = { connected: true, onConnect: vi.fn(), workspace, onSelect: vi.fn() };
+  const view = render(<GraphCanvas {...props} />);
+  finishLayout(); flushFrames();
+  const hover = callbacks().mouseEventCallbacks?.onHoverNodeMargin;
+  if (typeof hover !== 'function') throw new Error('Missing margin hover callback');
+  act(() => hover({ id: 'node:a' }, new MouseEvent('mousemove')));
+  const ring = screen.getByTestId('relationship-drawing-hint');
+  expect(ring.hidden).toBe(false);
+  view.rerender(<GraphCanvas {...props} creationLocked />);
+  expect(ring.hidden).toBe(true);
+  expect(callbacks().mouseEventCallbacks?.onHoverNodeMargin).toBe(false);
+  view.rerender(<GraphCanvas {...props} />);
+  expect(ring.hidden).toBe(true);
+  expect(mock.nvl.setNodePositions).not.toHaveBeenCalled();
 });

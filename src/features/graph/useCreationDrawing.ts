@@ -6,6 +6,7 @@ import type { CreationRequest } from '../../neo4j/creationOperations';
 import type { GraphPosition } from '../../state/workspace';
 import { clientToWorld, DrawingGate } from './drawing';
 import { pauseForce, resumeForce } from './forceLayout';
+import { useRelationshipDrawingHint } from './useRelationshipDrawingHint';
 
 /** Keep temporary NVL entities out of canonical state and all database commands. */
 export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreate, onTakeControl, onMove, onLayoutState }: {
@@ -20,6 +21,8 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
   const instanceRef = useRef<NVL | null>(null);
   const [gesture, setGesture] = useState<'idle' | 'drawing' | 'moving'>('idle');
   const [drawingEnabled, setDrawingEnabled] = useState(true);
+  const allowed = enabled && drawingEnabled;
+  const { ring, onHover, clearHover } = useRelationshipDrawingHint(nvl, allowed && gesture === 'idle', nodes);
   const resetFrame = useRef<number | null>(null);
   const moveStart = useRef<ReadonlyMap<string, GraphPosition> | null>(null);
   const lifetime = useRef(0);
@@ -46,14 +49,15 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
     });
   }, [onLayoutState]);
   const cancel = useCallback(() => {
+    clearHover();
     gate.current.cancel(); active.current = false;
     clearPreview(); setGesture('idle'); setDrawingEnabled(false);
     if (resetFrame.current !== null) cancelAnimationFrame(resetFrame.current);
     resetFrame.current = requestAnimationFrame(() => { resetFrame.current = null; setDrawingEnabled(true); });
-  }, [clearPreview]);
+  }, [clearPreview, clearHover]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && active.current) cancel(); };
-    const blur = () => { if (active.current) cancel(); };
+    const blur = () => { clearHover(); if (active.current) cancel(); };
     const release = () => { queueMicrotask(() => { if (active.current) cancel(); }); };
     document.addEventListener('keydown', key);
     window.addEventListener('blur', blur);
@@ -67,13 +71,13 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
       currentGate.cancel(); currentActive.current = false;
       if (resetFrame.current !== null) cancelAnimationFrame(resetFrame.current);
     };
-  }, [cancel]);
+  }, [cancel, clearHover]);
   useEffect(() => { if (!enabled && active.current) cancel(); }, [enabled, cancel]);
 
-  const allowed = enabled && drawingEnabled;
   const callbacks: MouseEventCallbacks = {
-    onHoverNodeMargin: allowed,
+    onHoverNodeMargin: allowed ? onHover : false,
     onDragStart: (dragged) => {
+      clearHover();
       onTakeControl(); setGesture('moving');
       const ids = new Set(dragged.map((node) => node.id));
       moveStart.current = new Map(nvl.current?.getNodePositions().filter((node) => ids.has(node.id)).map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]));
@@ -96,7 +100,7 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
         resumeForce(instance, instance.getNodePositions().filter((node) => ids.has(node.id)));
       }
     },
-    onDrawStarted: allowed ? () => { gate.current.start(); active.current = true; onTakeControl(); if (nvl.current) pauseForce(nvl.current); onLayoutState('paused'); setGesture('drawing'); } : false,
+    onDrawStarted: allowed ? () => { clearHover(); gate.current.start(); active.current = true; onTakeControl(); if (nvl.current) pauseForce(nvl.current); onLayoutState('paused'); setGesture('drawing'); } : false,
     onDrawEnded: allowed ? (edge, target, event) => {
       const candidate = gate.current.finish(edge, target, new Set(canonical.current.nodes.map((node) => node.id)));
       active.current = false; setGesture('idle'); clearPreview();
@@ -108,5 +112,5 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
         instance.getContainer().getBoundingClientRect(), instance.getScale() / window.devicePixelRatio, instance.getPan()) });
     } : false,
   };
-  return { callbacks, gesture, active, canonical, cancel };
+  return { callbacks, gesture, active, canonical, cancel, ring, clearHover };
 }

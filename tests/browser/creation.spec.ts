@@ -53,6 +53,47 @@ async function dismissNotice(page: Page) {
   await page.getByRole('button', { name: 'Dismiss creation notice' }).click();
 }
 
+test('indicates the relationship drawing margin with a ring without blocking node or drawing gestures', async ({ page }) => {
+  await connect(page);
+  const ring = page.getByTestId('relationship-drawing-hint');
+  const center = await point(page, 'a');
+  await page.mouse.move(center.x, center.y);
+  await expect(ring).toBeHidden();
+  async function hoverMargin() {
+    const edge = await point(page, 'a', true);
+    await page.mouse.move(edge.x, edge.y);
+    await expect(ring).toBeVisible();
+    const box = await ring.boundingBox(), node = await point(page, 'a');
+    if (!box) throw new Error('Missing hover ring');
+    expect(Math.abs(box.x + box.width / 2 - node.x)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - node.y)).toBeLessThan(2);
+    expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+    expect(await ring.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe('none');
+    return box.width;
+  }
+  const width = await hoverMargin();
+  await page.mouse.move(center.x, center.y);
+  await expect(ring).toBeHidden();
+  await hoverMargin();
+  await page.screenshot({ path: test.info().outputPath('relationship-drawing-hint.png') });
+  const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect(ring).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(scale * 0.8, 3);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(await hoverMargin()).toBeLessThan(width);
+  await page.mouse.move(10, 10);
+  await expect(ring).toBeHidden();
+  await hoverMargin();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(ring).toBeHidden();
+  await hoverMargin();
+  await draw(page);
+  await expect(ring).toBeHidden();
+  await page.keyboard.press('Escape'); await page.mouse.up();
+  expect(await page.evaluate(() => window.__creationAttempts.length)).toBe(0);
+});
+
 test('creates unlabeled nodes after zoom/pan and lets them respond to later force changes', async ({ page }) => {
   await connect(page, '', false);
   const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
@@ -70,12 +111,13 @@ test('creates unlabeled nodes after zoom/pan and lets them respond to later forc
   await createAt(page, at);
   await expect.poll(() => page.evaluate((at) => Math.min(...window.__seedPoints.map((point) => Math.hypot(point.x - at.x, point.y - at.y))), { x: at.x - rect.x, y: at.y - rect.y })).toBeLessThan(4);
   await expect(page.getByText('Saved a new unlabeled node.', { exact: true })).toBeVisible();
-  const created = await point(page, 'created-node:1');
-  expect(Number.isFinite(created.x) && Number.isFinite(created.y)).toBe(true);
   const inspector = page.getByLabel('Inspector and appearance');
   await expect(inspector.getByText('Unlabeled', { exact: true })).toBeVisible();
   await expect(inspector.getByText('No properties.')).toBeVisible();
   await dismissNotice(page);
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  const created = await point(page, 'created-node:1');
+  expect(Number.isFinite(created.x) && Number.isFinite(created.y)).toBe(true);
   await page.mouse.move(created.x, created.y); await page.mouse.down();
   await page.mouse.move(created.x + 80, created.y - 55, { steps: 10 });
   await expect.poll(async () => (await point(page, 'created-node:1')).x).toBeGreaterThan(created.x + 60);

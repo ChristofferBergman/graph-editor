@@ -41,7 +41,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
   const topology = useRef('');
   const seedFrame = useRef<number | null>(null);
   const onLayoutState = useCallback((state: 'moving' | 'paused') => { stage.current?.setAttribute('data-layout-state', state); }, []);
-  const drawing = useCreationDrawing({ nvl, nodes, relationships, enabled: connected && ready && !busy && !creationLocked, onCreate, onTakeControl: takeControl, onMove, onLayoutState });
+  const { ring: drawingHint, ...drawing } = useCreationDrawing({ nvl, nodes, relationships, enabled: connected && ready && !busy && !creationLocked, onCreate, onTakeControl: takeControl, onMove, onLayoutState });
   // NVL's draw-handler constructor selects free layout. Restore d3 after the
   // child interaction effects, without restarting/reheating on ordinary renders.
   useEffect(() => {
@@ -74,6 +74,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
   }, []);
   function takeControl() {
     initialFit.current = false;
+    drawing.clearHover();
   }
   function onLayoutDone() {
     if (drawing.active.current) return;
@@ -92,6 +93,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
   }
   function openMenu(selection: WorkspaceState['selection'], event: MouseEvent) {
     event.preventDefault();
+    drawing.clearHover();
     if (drawing.active.current) drawing.cancel();
     onSelect(selection);
     setMenu({ x: event.clientX, y: event.clientY, selection });
@@ -115,6 +117,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
   return <section className="canvas-panel" aria-label="Graph workspace">
     <div className="graph-heading"><h2>Graph workspace</h2><span>{nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {relationships.length} {relationships.length === 1 ? 'relationship' : 'relationships'}</span></div>
     <div ref={stage} className="empty-graph-stage" data-testid="workspace-canvas" data-gesture={drawing.gesture} aria-busy={!ready} tabIndex={0}
+      onMouseLeave={drawing.clearHover}
       aria-label="Graph canvas; press Shift+F10 for actions" onContextMenu={(event) => event.preventDefault()}
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && menu) {
@@ -124,6 +127,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
       onKeyDown={(event) => {
         if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
           event.preventDefault();
+          drawing.clearHover();
           if (drawing.active.current) drawing.cancel();
           const rect = event.currentTarget.getBoundingClientRect();
           setMenu({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, selection: workspace.selection });
@@ -133,13 +137,14 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
         mouseEventCallbacks={callbacks} interactionOptions={interactions}
         nvlCallbacks={{ onLayoutDone }}
         onInitializationError={(cause) => { setError(String(cause)); setReady(true); }} />
+      <div ref={drawingHint} className="relationship-drawing-hint" data-testid="relationship-drawing-hint" hidden aria-hidden="true" />
       {nodes.length === 0 && <div className="canvas-empty">
         <span className="empty-graph-symbol" aria-hidden="true">◉</span>
         <h3>{connected ? 'Your workspace is ready' : 'Connect to start exploring'}</h3>
         <p>{connected ? 'Run a Cypher statement that returns nodes, relationships or paths.' : 'Use your Neo4j connection details to open a database.'}</p>
         {!connected && <OutlinedButton onClick={onConnect}>Connect to Neo4j</OutlinedButton>}
       </div>}
-      <div className="graph-controls" role="group" aria-label="Graph view controls">
+      <div className="graph-controls" role="group" aria-label="Graph view controls" onMouseEnter={drawing.clearHover}>
         <OutlinedButton size="small" htmlAttributes={{ 'aria-label': 'Zoom in' }} onClick={() => zoom(1.25)}>+</OutlinedButton>
         <OutlinedButton size="small" htmlAttributes={{ 'aria-label': 'Zoom out' }} onClick={() => zoom(0.8)}>−</OutlinedButton>
         <OutlinedButton size="small" isDisabled={nodes.length === 0} onClick={() => { takeControl(); nvl.current?.fit(nodes.map((node) => node.id), { animated: false }); }}>Fit graph</OutlinedButton>

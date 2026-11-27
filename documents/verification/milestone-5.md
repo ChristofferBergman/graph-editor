@@ -45,6 +45,14 @@ If canonical identifiers were received, **Check saved entities** reads only thos
 
 The user requested live physical interaction rather than settlement anchors. Creation coordinates now seed the new node once; they do not permanently pin it or hold its final position. Dragged nodes affect neighbors and are released at mouse-up. Drawing previews temporarily pause force movement, then cleanup resumes it on drop/cancel. This supersedes the original milestone’s fixed-position/anchoring checks above; placement remains verified at the initial seed and later force movement is expected. The full 86-check browser suite and targeted normal/Retina initial-placement checks pass, along with 140 unit/component tests, type check, lint and build. See [live-force evidence](milestone-4.md#live-force-layout-follow-up-2026-11-27). Creation transaction semantics and pending live database acceptance are unchanged.
 
+## Drawing hover cue (2026-11-27)
+
+Hovering in NVL's actual relationship-drawing margin now shows an accent ring around the source node. The cue uses `onHoverNodeMargin`, not a separate approximation of the hit region. A single DOM overlay with `pointer-events: none` follows public client coordinates and scale while hovered. No native node, position, force or camera updates are issued by the cue. The animation frame is cancelled when hidden or unmounted.
+
+Normal and Retina Chrome checks verify that body hover has no ring, margin hover shows a centered circle, returning to the body clears it, zoom changes its diameter, pointer exit/blur clear it, and actual edge dragging hides it while cancellation issues no writes. A component check verifies that creation locks clear the ring and unlocking waits for fresh hover. Both screenshot densities were visually inspected. [Hover ring screenshot](milestone-5-hover-ring.png) uses the isolated simulated-driver fixture.
+
+Type check, lint, 141 unit/component tests and production build pass. The full Chrome regression run passed 87/88 checks; its sole failure sampled a newly created node before force settlement and then dragged from a stale screen coordinate. The test now waits for settlement before grabbing the node. All eight targeted checks (hover and creation drag, repeated twice at both pixel densities) then passed. The broader run also verified live neighbor movement, relationship reflow, drawing, editing and camera preservation. Database operation semantics are unchanged; this UI follow-up requires no live database writes.
+
 ## Pending live acceptance
 
 No designated disposable Neo4j instance or credentials were supplied. The generated creation statements, actual counts/direction/empty values, preservation of endpoints, atomic rollback/no-orphan behavior and routed reconciliation after an uncertain commit remain unverified against Neo4j. Keep the overall milestone unchecked. Enter credentials only in the normal app connection dialog.

@@ -84,6 +84,7 @@ Live-force follow-up (2026-11-27): remove settlement/creation pins and repeated 
 - [x] Persist an outgoing `UNNAMED` relationship when dropped on an existing node.
 - [x] Persist a new unlabeled target and its `UNNAMED` relationship atomically when dropped on empty space.
 - [x] Show dim previews during drawing and distinguish node-body dragging from edge drawing.
+- [x] Show a circle on node-margin hover when a drag can create a relationship; clear it on gesture start, pointer exit or disabled creation.
 - [x] Clear previews on Escape, abandonment, null candidates, failure and disconnect.
 - [x] Replace temporary IDs with server-returned IDs after commit; prevent duplicate completion writes.
 - [x] Test failures and uncertain outcomes without blindly retrying creation.
@@ -92,6 +93,8 @@ Live-force follow-up (2026-11-27): remove settlement/creation pins and repeated 
 **Acceptance:** verify both drop targets and cancellation in a real browser. A rejected relationship creation leaves no orphan target. Existing endpoint nodes are never duplicated, and an intentional parallel relationship is allowed. Database queries confirm the persisted direction/type/counts.
 
 Verification (2026-11-27): type check, lint, 94 unit/component tests, production build and 54 real Chrome checks at pixel ratios 1/2 pass. Fourteen new unit tests cover fixed single-transaction statements, canonical IDs, serialization, confirmed completion, rejection/not-found, unknown/malformed outcomes, read-only reconciliation, stale scopes, preflight budgets/coordinates and cleanup failures. Sixteen new browser checks validate real creation gestures, previews, placement, selection, parallel/self-loop creation, no-write body dragging/cancellation, rejection, uncertain-save verification and late commits using the isolated simulated driver under Strict Mode. Force-layout spacing and context-menu Escape regressions are also covered. No live database was supplied and no live writes were performed; the milestone remains open until its database acceptance passes. See [evidence and manual checks](verification/milestone-5.md).
+
+Drawing-hover follow-up (2026-11-27): a pointer-transparent accent ring follows NVL's public margin-hover callback, without changing graph data, hit regions or force layout. It clears on body hover, pointer exit, blur, camera actions, menus, gesture start and creation locks. Normal/Retina Chrome checks cover geometry, zoom and actual drawing/cancellation; a component check covers disabling/re-enabling creation. See [evidence](verification/milestone-5.md#drawing-hover-cue-2026-11-27).
 
 ## 6. Editable inspector, autocomplete and deletion
 
