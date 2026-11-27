@@ -4,6 +4,7 @@ import { OutlinedButton } from '@neo4j-ndl/react/outlined-button';
 import type { QueryState } from '../../state/QueryWorkspace';
 import type { DisplayBudget } from '../../neo4j/queryTypes';
 import type { ExplorationRequest } from '../../neo4j/explorationOperations';
+import { creationPending } from '../../state/creation';
 
 export function ExplorationPanel({ state, connected, onExplore, onBudget }: {
   state: QueryState; connected: boolean; onExplore: (request: ExplorationRequest) => void; onBudget: (budget: DisplayBudget) => void;
@@ -11,7 +12,7 @@ export function ExplorationPanel({ state, connected, onExplore, onBudget }: {
   const [nodes, setNodes] = useState(String(state.explorationBudget.nodes));
   const [relationships, setRelationships] = useState(String(state.explorationBudget.relationships));
   const exploration = state.exploration;
-  const busy = state.phase === 'running' || state.phase === 'refreshing' || exploration.phase === 'loading';
+  const busy = state.phase === 'running' || state.phase === 'refreshing' || exploration.phase === 'loading' || creationPending(state.creation);
   return <div className="exploration-panel">
     {exploration.message && <div role={exploration.phase === 'error' ? 'alert' : 'status'}><p>{exploration.message}</p></div>}
     {exploration.budgetBlocked && <p>Exploration display limit reached. Increase the limits below, then load more.</p>}

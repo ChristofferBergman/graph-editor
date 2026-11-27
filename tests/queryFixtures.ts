@@ -4,7 +4,7 @@ import type { RecordConsumer, StatementSummary, QueryParameters } from '../src/n
 
 // The legacy constructor slots are fixture-only. Application code uses elementId exclusively.
 export const node = (id: string, labels = ['Person'], properties: Record<string, unknown> = { name: id }) => new neo4j.types.Node(neo4j.int(99), labels, properties, id);
-export const relationship = (id: string, from: string, to: string) => new neo4j.types.Relationship(neo4j.int(98), neo4j.int(99), neo4j.int(99), 'KNOWS', {}, id, from, to);
+export const relationship = (id: string, from: string, to: string, type: string = 'KNOWS') => new neo4j.types.Relationship(neo4j.int(98), neo4j.int(99), neo4j.int(99), type, {}, id, from, to);
 export const row = (...values: unknown[]) => new neo4j.Record(values.map((_, index) => String(index)), values);
 export const summary = (updates: Record<string, number> = {}): StatementSummary => ({ updates, containsUpdates: Object.keys(updates).length > 0, systemUpdates: 0, queryType: Object.keys(updates).length ? 'w' : 'r', sessionCleanupFailed: false });
 export interface StreamCall { database: string; text: string; parameters: QueryParameters; mode: 'READ' | 'WRITE' }

@@ -10,16 +10,22 @@ import { node, relationship, row, summary, queryDriver } from '../../queryFixtur
 import type { StreamCall } from '../../queryFixtures';
 import neo4j from 'neo4j-driver';
 import { expandStatement, revealStatement, sampleLabelStatement } from '../../../src/neo4j/explorationOperations';
+import { creationStatements, reconcileCreationStatement } from '../../../src/neo4j/creationOperations';
 
-declare global { interface Window { __queryTestCalls: StreamCall[]; __explorationCompletions: number } }
+declare global { interface Window { __queryTestCalls: StreamCall[]; __explorationCompletions: number; __creationAttempts: StreamCall[]; __creationCompletions: number } }
 window.__queryTestCalls = [];
 window.__explorationCompletions = 0;
+window.__creationAttempts = []; window.__creationCompletions = 0;
 let failHydration = false;
 const a = node('a', ['Person'], { name: 'Alice', exact: neo4j.int('9223372036854775807') });
 const b = node('b', ['Person'], { name: 'Bob' });
 const edge = relationship('r', 'a', 'b');
 const params = new URLSearchParams(window.location.search);
 const explorationMode = params.has('explore');
+const creationMode = params.has('create');
+const savedNodes = new Map([a, b].map((node) => [node.elementId, node]));
+const savedEdges = new Map([[edge.elementId, edge]]);
+let creationSerial = 0;
 const oddLabel = 'Odd` \\u0060 label';
 const c = node('c', ['Place'], { name: 'Carol' });
 const richAlice = node('a', ['Person'], { ...a.properties, blank: '', flag: false, zero: 0,
@@ -35,8 +41,41 @@ const driver = queryDriver(async (call, consume) => {
     for (const label of explorationMode ? ['Person', 'Place', oddLabel] : ['Person']) consume(new neo4j.Record(['label'], [label]));
     return summary();
   }
-  if (call.text.includes('CALL db.relationshipTypes()')) { consume(new neo4j.Record(['relationshipType'], ['KNOWS'])); return summary(); }
+  if (call.text.includes('CALL db.relationshipTypes()')) {
+    consume(new neo4j.Record(['relationshipType'], ['KNOWS']));
+    if ([...savedEdges.values()].some((edge) => edge.type === 'UNNAMED')) consume(new neo4j.Record(['relationshipType'], ['UNNAMED']));
+    return summary();
+  }
   window.__queryTestCalls.push(call);
+  if (creationMode) {
+    if (Object.values(creationStatements).includes(call.text)) {
+      window.__creationAttempts.push(call);
+      const serial = ++creationSerial;
+      const fresh = node(`created-node:${serial}`, [], {});
+      const source = savedNodes.get(String(call.parameters.from));
+      const target = call.text === creationStatements.relationship ? savedNodes.get(String(call.parameters.to)) : fresh;
+      const rel = relationship(`created-rel:${serial}`, String(call.parameters.from), target?.elementId ?? 'missing', 'UNNAMED');
+      if (call.text !== creationStatements.node && (!source || !target)) { window.__creationCompletions++; return summary(); }
+      if (params.get('fail') === 'constraint') { window.__creationCompletions++; throw Object.assign(new Error('Fixture constraint rejected creation'), { code: 'Neo.ClientError.Schema.ConstraintValidationFailed' }); }
+      if (params.get('fail') !== 'unknown-empty') {
+        if (call.text === creationStatements.node) consume(row(fresh));
+        else consume(row(source, target, rel));
+      }
+      if (params.has('slow')) await new Promise((resolve) => setTimeout(resolve, 650));
+      if (call.text !== creationStatements.relationship) savedNodes.set(fresh.elementId, fresh);
+      if (call.text !== creationStatements.node) savedEdges.set(rel.elementId, rel);
+      window.__creationCompletions++;
+      if (params.get('fail')?.startsWith('unknown')) throw Object.assign(new Error('Fixture lost final save acknowledgement'), { code: 'ServiceUnavailable' });
+      return summary(call.text === creationStatements.node ? { nodesCreated: 1 } : call.text === creationStatements.relationship ? { relationshipsCreated: 1 } : { nodesCreated: 1, relationshipsCreated: 1 });
+    }
+    if (call.text === reconcileCreationStatement) {
+      for (const id of call.parameters.nodeIds as string[]) { const node = savedNodes.get(id); if (node) consume(row(node)); }
+      for (const id of call.parameters.relationshipIds as string[]) { const edge = savedEdges.get(id); if (edge) consume(row(savedNodes.get(edge.startNodeElementId), edge, savedNodes.get(edge.endNodeElementId))); }
+      return summary();
+    }
+    if (call.text !== 'MATCH (nothing) RETURN nothing') consume(row([...savedNodes.values()], [...savedEdges.values()]));
+    return summary();
+  }
   if (explorationMode) {
     if (call.text === sampleLabelStatement) { consume(row(node('sample', [String(call.parameters.label)], { name: 'Sample' }))); return summary(); }
     if (call.text === expandStatement || call.text === revealStatement) {

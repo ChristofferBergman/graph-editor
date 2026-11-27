@@ -1,5 +1,6 @@
 import { OutlinedButton } from '@neo4j-ndl/react/outlined-button';
 import type { QueryState } from '../../state/QueryWorkspace';
+import { creationPending } from '../../state/creation';
 
 export function QueryStatus({ state, onRefresh, onDismissNotice }: { state: QueryState; onRefresh: () => void; onDismissNotice: () => void }) {
   const outcome = state.outcome;
@@ -24,7 +25,7 @@ export function QueryStatus({ state, onRefresh, onDismissNotice }: { state: Quer
       {outcome.truncated && <p className="query-warning">Display limit reached ({outcome.budget.nodes} nodes / {outcome.budget.relationships} relationships). The view is incomplete. All records were consumed; your Cypher was unchanged. Increase the display limits for a future run; do not repeat a write just to expand the view.</p>}
       {outcome.notices.map((notice) => <p key={notice} className="query-warning">{notice}</p>)}
       {outcome.pendingRelationships.size > 0 && <div className="endpoint-warning"><p>{outcome.pendingRelationships.size} relationships are hidden because their endpoints are unavailable.</p>
-        <OutlinedButton size="small" onClick={onRefresh} isDisabled={busy}>Refresh endpoints</OutlinedButton></div>}
+        <OutlinedButton size="small" onClick={onRefresh} isDisabled={busy || creationPending(state.creation)}>Refresh endpoints</OutlinedButton></div>}
     </div>}
   </div>;
 }

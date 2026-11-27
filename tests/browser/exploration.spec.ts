@@ -63,6 +63,7 @@ test('inspects exact native values and expands by double click without moving se
   await expect(page.getByText(/Added .*The view is incomplete/)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpRelationships('workspace').length)).toBe(25);
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').every((node) => node.pinned)), { timeout: 15000 }).toBe(true);
+  expect(await page.evaluate(() => new Set(window.__Nvl_dumpNodes('workspace').map((node) => `${Math.round((node.x ?? 0) / 10)},${Math.round((node.y ?? 0) / 10)}`)).size)).toBeGreaterThan(10);
   const after = await page.evaluate(() => window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:a'));
   expect(after?.x).toBeCloseTo(before?.x ?? NaN, 3);
   expect(after?.y).toBeCloseTo(before?.y ?? NaN, 3);
@@ -88,13 +89,15 @@ test('targets context actions, reveals visible-endpoint edges in both scopes and
   const box = await stage.boundingBox(); if (!box) throw new Error('Missing canvas');
   await page.mouse.click(box.x + 5, box.y + 5);
   await stage.focus(); await page.keyboard.press('Shift+F10');
-  await expect(page.getByRole('menuitem', { name: /Create new node/ })).toBeDisabled();
+  await expect(page.getByRole('menuitem', { name: /Create new node/ })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(stage).toBeFocused();
   await page.keyboard.press('Shift+F10');
   await page.getByRole('menuitem', { name: 'Show all relationships', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpRelationships('workspace').length)).toBe(6);
+  // NVL updates its data before the canvas paints the new edge's hit-test geometry.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const b = await point(page, 'b'); const c = await point(page, 'c');
   await page.mouse.click((b.x + c.x) / 2, (b.y + c.y) / 2, { button: 'right' });
   await expect(page.getByRole('menuitem', { name: /^Delete/ })).toBeDisabled();

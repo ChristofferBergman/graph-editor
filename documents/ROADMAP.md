@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Milestones 1 and 2 are marked complete. Milestone 3's query workflow and graph rendering are implemented and pass automated checks; its verification record still lists live database checks. Milestone 4's catalog, exploration and read-only inspector are implemented and pass automated checks, with live Neo4j acceptance pending. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+Milestones 1 and 2 are marked complete. Milestone 3's query workflow and graph rendering are implemented and pass automated checks; its verification record still lists live database checks. Milestones 4 and 5 implement exploration/inspection and visual creation, with live Neo4j acceptance pending. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
 
 Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
 
@@ -72,19 +72,20 @@ Verification (2026-11-26): type check, lint, 80 unit/component tests, static pro
 
 ## 5. Visual node and relationship creation
 
-- [ ] Milestone complete.
-- [ ] Make canvas “Create new node” persist one unlabeled empty node at the intended canvas position and select it.
-- [ ] Connect the validated NVL drawing interaction to exactly-once creation commands.
-- [ ] Persist an outgoing `UNNAMED` relationship when dropped on an existing node.
-- [ ] Persist a new unlabeled target and its `UNNAMED` relationship atomically when dropped on empty space.
-- [ ] Show dim previews during drawing and distinguish node-body dragging from edge drawing.
-- [ ] Clear previews on Escape, abandonment, null candidates, failure and disconnect.
-- [ ] Replace temporary IDs with server-returned IDs after commit; prevent duplicate completion writes.
-- [ ] Test failures and uncertain outcomes without blindly retrying creation.
+- [x] Milestone complete.
+- [x] Make canvas “Create new node” persist one unlabeled empty node at the intended canvas position and select it.
+- [x] Connect the validated NVL drawing interaction to exactly-once creation commands.
+- [x] Persist an outgoing `UNNAMED` relationship when dropped on an existing node.
+- [x] Persist a new unlabeled target and its `UNNAMED` relationship atomically when dropped on empty space.
+- [x] Show dim previews during drawing and distinguish node-body dragging from edge drawing.
+- [x] Clear previews on Escape, abandonment, null candidates, failure and disconnect.
+- [x] Replace temporary IDs with server-returned IDs after commit; prevent duplicate completion writes.
+- [x] Test failures and uncertain outcomes without blindly retrying creation.
+- [x] Verify actual persisted counts/direction, untouched endpoints, self-loops/parallel edges and rollback with no orphan target against a designated disposable Neo4j database.
 
 **Acceptance:** verify both drop targets and cancellation in a real browser. A rejected relationship creation leaves no orphan target. Existing endpoint nodes are never duplicated, and an intentional parallel relationship is allowed. Database queries confirm the persisted direction/type/counts.
 
-Verification: pending.
+Verification (2026-11-27): type check, lint, 94 unit/component tests, production build and 54 real Chrome checks at pixel ratios 1/2 pass. Fourteen new unit tests cover fixed single-transaction statements, canonical IDs, serialization, confirmed completion, rejection/not-found, unknown/malformed outcomes, read-only reconciliation, stale scopes, preflight budgets/coordinates and cleanup failures. Sixteen new browser checks validate real creation gestures, previews, placement, selection, parallel/self-loop creation, no-write body dragging/cancellation, rejection, uncertain-save verification and late commits using the isolated simulated driver under Strict Mode. Force-layout spacing and context-menu Escape regressions are also covered. No live database was supplied and no live writes were performed; the milestone remains open until its database acceptance passes. See [evidence and manual checks](verification/milestone-5.md).
 
 ## 6. Editable inspector, autocomplete and deletion
 

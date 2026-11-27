@@ -9,14 +9,21 @@ import type { CatalogKind } from '../neo4j/catalogOperations';
 import { Inspector } from '../features/inspector/Inspector';
 import { ExplorationPanel } from '../features/graph/ExplorationPanel';
 import type { ExplorationRequest } from '../neo4j/explorationOperations';
+import { creationBlocked, creationPending } from '../state/creation';
+import { CreationStatus } from '../features/graph/CreationStatus';
+import type { CreationRequest } from '../neo4j/creationOperations';
 
 export function WorkspaceShell({ connection, workspace, queries, catalog, onRefreshCatalog, onConnect }: {
   connection: ConnectionState; workspace: QueryState; queries: QueryWorkspace; onConnect: () => void;
   catalog: CatalogState; onRefreshCatalog: (kind: CatalogKind) => void;
 }) {
   const connected = connection.status === 'connected';
-  const busy = workspace.phase === 'running' || workspace.phase === 'refreshing';
+  const saving = creationPending(workspace.creation);
+  const busy = workspace.phase === 'running' || workspace.phase === 'refreshing' || saving;
   const explore = (request: ExplorationRequest) => { if (connection.scope) void queries.explore(connection.scope, request); };
+  const create = (request: CreationRequest) => {
+    if (connection.scope) void queries.create(connection.scope, request).then((saved) => { if (saved && request.kind !== 'node') onRefreshCatalog('relationshipTypes'); });
+  };
   return <main className="editor-shell" data-workspace-generation={workspace.generation}>
     <aside className="catalog-panel" aria-label="Database catalog">
       <CatalogPanel state={catalog} connected={connected} busy={busy} onRefresh={onRefreshCatalog} onLabel={(label) => { if (connection.scope) void queries.sampleLabel(connection.scope, label); }} />
@@ -27,15 +34,18 @@ export function WorkspaceShell({ connection, workspace, queries, catalog, onRefr
       </dl></section>}
     </aside>
     <div className="query-and-graph">
-      <QueryEditor connected={connected} busy={workspace.phase === 'running' || workspace.phase === 'refreshing'}
+      <QueryEditor connected={connected} busy={busy}
         onRun={(text, parameters, budget) => { if (connection.scope) void queries.run(connection.scope, text, parameters, budget); }} />
       <QueryStatus state={workspace} onRefresh={() => { if (connection.scope) void queries.refresh(connection.scope); }} onDismissNotice={queries.dismissNotice} />
       <ExplorationPanel key={`limits:${workspace.connectionGeneration}:${workspace.resultVersion}`} state={workspace} connected={connected} onExplore={explore} onBudget={queries.setExplorationBudget} />
       <GraphCanvas key={`${workspace.connectionGeneration}:${workspace.resultVersion}`} connected={connected} onConnect={onConnect}
-        workspace={workspace} onSelect={queries.select} busy={busy || workspace.exploration.phase === 'loading'} onExplore={explore} onDismiss={queries.dismiss} />
+        workspace={workspace} onSelect={queries.select} busy={busy || workspace.exploration.phase === 'loading'} onExplore={explore} onDismiss={queries.dismiss}
+        onCreate={create} onMove={queries.movePositions} creationLocked={creationBlocked(workspace.creation)} mutationPending={saving}>
+        <CreationStatus state={workspace.creation} onCheck={() => { void queries.reconcileCreation().then((confirmed) => { if (confirmed) onRefreshCatalog('relationshipTypes'); }); }} onAcknowledge={queries.acknowledgeCreation} />
+      </GraphCanvas>
     </div>
     <aside className="inspector-panel" aria-label="Inspector and appearance">
-      <Inspector workspace={workspace} busy={busy || workspace.exploration.phase === 'loading'} onExpand={(nodeId) => explore({ kind: 'expand', nodeId })} onDismiss={queries.dismiss} />
+      <Inspector workspace={workspace} busy={busy || workspace.exploration.phase === 'loading'} dismissDisabled={saving} onExpand={(nodeId) => explore({ kind: 'expand', nodeId })} onDismiss={queries.dismiss} />
       <section><h3>Appearance</h3><p>Label colors are assigned automatically. Color and caption customization is coming later.</p></section>
     </aside>
   </main>;

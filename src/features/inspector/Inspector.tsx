@@ -3,8 +3,9 @@ import type { WorkspaceState } from '../../state/workspace';
 import { labelColor } from '../graph/visualization';
 import { propertyDisplay } from './propertyDisplay';
 
-export function Inspector({ workspace, busy, onExpand, onDismiss }: {
+export function Inspector({ workspace, busy, onExpand, onDismiss, dismissDisabled = false }: {
   workspace: WorkspaceState; busy: boolean; onExpand: (id: string) => void; onDismiss: (selection: NonNullable<WorkspaceState['selection']>) => void;
+  dismissDisabled?: boolean;
 }) {
   const selection = workspace.selection;
   const entity = selection?.kind === 'node' ? workspace.nodes.get(selection.elementId) : selection ? workspace.relationships.get(selection.elementId) : undefined;
@@ -19,7 +20,7 @@ export function Inspector({ workspace, busy, onExpand, onDismiss }: {
       return <div key={key}><dt>{key}<span className="property-type">{display.type}</span></dt><dd>{display.text}</dd></div>;
     })}</dl>}
     <div className="inspector-actions">{selection.kind === 'node' && <OutlinedButton size="small" isDisabled={busy} onClick={() => onExpand(entity.elementId)}>Expand</OutlinedButton>}
-      <OutlinedButton size="small" onClick={() => onDismiss(selection)}>Dismiss</OutlinedButton></div>
+      <OutlinedButton size="small" isDisabled={dismissDisabled} onClick={() => onDismiss(selection)}>Dismiss</OutlinedButton></div>
     <p>Dismiss only hides this entity from the view.</p>
   </>}</section>;
 }
