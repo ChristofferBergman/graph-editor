@@ -3,18 +3,23 @@ import type { ConnectionState } from '../neo4j/ConnectionService';
 import type { QueryState, QueryWorkspace } from '../state/QueryWorkspace';
 import { QueryEditor } from '../features/query/QueryEditor';
 import { QueryStatus } from '../features/query/QueryStatus';
+import { CatalogPanel } from '../features/catalog/CatalogPanel';
+import type { CatalogState } from '../state/Catalog';
+import type { CatalogKind } from '../neo4j/catalogOperations';
+import { Inspector } from '../features/inspector/Inspector';
+import { ExplorationPanel } from '../features/graph/ExplorationPanel';
+import type { ExplorationRequest } from '../neo4j/explorationOperations';
 
-export function WorkspaceShell({ connection, workspace, queries, onConnect }: {
+export function WorkspaceShell({ connection, workspace, queries, catalog, onRefreshCatalog, onConnect }: {
   connection: ConnectionState; workspace: QueryState; queries: QueryWorkspace; onConnect: () => void;
+  catalog: CatalogState; onRefreshCatalog: (kind: CatalogKind) => void;
 }) {
   const connected = connection.status === 'connected';
-  const selected = workspace.selection?.kind === 'node' ? workspace.nodes.get(workspace.selection.elementId)
-    : workspace.selection ? workspace.relationships.get(workspace.selection.elementId) : undefined;
+  const busy = workspace.phase === 'running' || workspace.phase === 'refreshing';
+  const explore = (request: ExplorationRequest) => { if (connection.scope) void queries.explore(connection.scope, request); };
   return <main className="editor-shell" data-workspace-generation={workspace.generation}>
     <aside className="catalog-panel" aria-label="Database catalog">
-      <h2>Database information</h2>
-      <section><h3>Node labels</h3><p>{connected ? 'Label metadata will be available with catalog exploration.' : 'Connect to see your database labels.'}</p></section>
-      <section><h3>Relationship types</h3><p>{connected ? 'Relationship metadata will be available with catalog exploration.' : 'Connect to see your relationship types.'}</p></section>
+      <CatalogPanel state={catalog} connected={connected} busy={busy} onRefresh={onRefreshCatalog} onLabel={(label) => { if (connection.scope) void queries.sampleLabel(connection.scope, label); }} />
       {connection.scope && <section className="database-info"><h3>Connection details</h3><dl>
         <dt>Database</dt><dd>{connection.scope.database}</dd>
         <dt>Server</dt><dd>{connection.scope.server}</dd>
@@ -25,14 +30,13 @@ export function WorkspaceShell({ connection, workspace, queries, onConnect }: {
       <QueryEditor connected={connected} busy={workspace.phase === 'running' || workspace.phase === 'refreshing'}
         onRun={(text, parameters, budget) => { if (connection.scope) void queries.run(connection.scope, text, parameters, budget); }} />
       <QueryStatus state={workspace} onRefresh={() => { if (connection.scope) void queries.refresh(connection.scope); }} onDismissNotice={queries.dismissNotice} />
+      <ExplorationPanel key={`limits:${workspace.connectionGeneration}:${workspace.resultVersion}`} state={workspace} connected={connected} onExplore={explore} onBudget={queries.setExplorationBudget} />
       <GraphCanvas key={`${workspace.connectionGeneration}:${workspace.resultVersion}`} connected={connected} onConnect={onConnect}
-        workspace={workspace} onSelect={queries.select} />
+        workspace={workspace} onSelect={queries.select} busy={busy || workspace.exploration.phase === 'loading'} onExplore={explore} onDismiss={queries.dismiss} />
     </div>
     <aside className="inspector-panel" aria-label="Inspector and appearance">
-      <section><h2>Inspector</h2>{selected ? <><p>{'labels' in selected ? selected.labels.join(', ') || 'Unlabeled' : selected.type}</p>
-        <p>elementId</p><p className="entity-id">{selected.elementId}</p><p>Property inspection and editing follow in the next milestones.</p></>
-        : <p>Select a graph entity to inspect its labels, type and properties.</p>}</section>
-      <section><h3>Appearance</h3><p>Label colors and captions will be configurable when graph results are available.</p></section>
+      <Inspector workspace={workspace} busy={busy || workspace.exploration.phase === 'loading'} onExpand={(nodeId) => explore({ kind: 'expand', nodeId })} onDismiss={queries.dismiss} />
+      <section><h3>Appearance</h3><p>Label colors are assigned automatically. Color and caption customization is coming later.</p></section>
     </aside>
   </main>;
 }

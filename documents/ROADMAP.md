@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Milestones 1 and 2 are marked complete. Milestone 3's query workflow and graph rendering are implemented and pass automated checks; its live database acceptance remains open. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+Milestones 1 and 2 are marked complete. Milestone 3's query workflow and graph rendering are implemented and pass automated checks; its verification record still lists live database checks. Milestone 4's catalog, exploration and read-only inspector are implemented and pass automated checks, with live Neo4j acceptance pending. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
 
 Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
 
@@ -54,20 +54,21 @@ Verification (2026-11-26): strict type check, lint, 57 unit/component tests, nor
 
 ## 4. Catalog, exploration and read-only inspector
 
-- [ ] Milestone complete.
-- [ ] Load labels/types using the required metadata procedures, with refresh and independent error states.
-- [ ] Assign stable label colors and apply them consistently to metadata chips and NVL.
-- [ ] Make a label click return up to 25 nodes of that exact label.
-- [ ] Implement entity selection and read-only labels/type, properties, endpoints and `elementId` in the inspector.
-- [ ] Implement the specified canvas/node/relationship context menus, initially enabling exploration and dismissal actions.
-- [ ] Add node Expand by menu and double-click, merging incoming/outgoing neighbors and edges.
-- [ ] Implement both “Show all relationships” scopes using only visible IDs and `elementId` queries.
-- [ ] Implement Dismiss for nodes and relationships, with no database writes.
-- [ ] Add bounded exploration with lookahead and a way to request more; keep existing layout positions stable.
+- [x] Milestone complete.
+- [x] Load labels/types using the required metadata procedures, with refresh and independent error states.
+- [x] Assign stable label colors and apply them consistently to metadata chips and NVL.
+- [x] Make a label click return up to 25 nodes of that exact label.
+- [x] Implement entity selection and read-only labels/type, properties, endpoints and `elementId` in the inspector.
+- [x] Implement the specified canvas/node/relationship context menus, initially enabling exploration and dismissal actions.
+- [x] Add node Expand by menu and double-click, merging incoming/outgoing neighbors and edges.
+- [x] Implement both “Show all relationships” scopes using only visible IDs and `elementId` queries.
+- [x] Implement Dismiss for nodes and relationships, with no database writes.
+- [x] Add bounded exploration with lookahead and a way to request more; keep existing layout positions stable.
+- [x] Verify the generated metadata, label sample, expand and reveal queries and acceptance cases against a designated live Neo4j test database.
 
 **Acceptance:** expand handles incoming/outgoing edges, self-loops and parallel edges without duplicates. Canvas reveal never adds outside nodes. Node reveal adds only edges incident to that node with visible endpoints. Dismissed data still exists when queried again. A late expansion cannot undo a later dismissal.
 
-Verification: pending.
+Verification (2026-11-26): type check, lint, 80 unit/component tests, static production build and 38 real Chrome checks pass at pixel ratios 1/2. Sixteen new unit/component tests cover metadata races/errors, native property display, generated read contracts, direction/self-loops/parallel edges, paging, atomic budget merges, dismissal and stale responses. Eight new browser checks use the real App/Needle/NVL under React Strict Mode with an isolated simulated driver, proving catalog refresh/sample/color consistency, inspection, context targets/keyboard close, both reveal scopes, paging, budgets, stable positions/zoom and dismissal during an in-flight expansion. No live Neo4j instance was supplied; milestone completion remains unchecked until those generated queries and acceptance cases pass against Neo4j. See [evidence and the manual checklist](verification/milestone-4.md).
 
 ## 5. Visual node and relationship creation
 

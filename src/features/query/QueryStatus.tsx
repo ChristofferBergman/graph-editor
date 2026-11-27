@@ -14,9 +14,10 @@ export function QueryStatus({ state, onRefresh, onDismissNotice }: { state: Quer
     </div>}
     {outcome && !busy && <div role="status" className="query-result-status">
       {state.phase === 'error' && <p><strong>Previous successful result.</strong></p>}
-      {state.phase !== 'error' && <p><strong>Query succeeded.</strong> {outcome.records === 0 ? 'No records returned.'
+      {state.resultSource && <p>{state.resultSource}</p>}
+      {state.phase !== 'error' && <p><strong>{state.resultSource ? 'Label sample succeeded.' : 'Query succeeded.'}</strong> {outcome.records === 0 ? 'No records returned.'
         : !outcome.hasGraphValues ? 'This result cannot be shown as a graph.'
-          : `${outcome.nodes.size} ${outcome.nodes.size === 1 ? 'node' : 'nodes'} and ${outcome.relationships.size} ${outcome.relationships.size === 1 ? 'relationship' : 'relationships'} displayed.`}</p>}
+          : `${state.nodes.size} ${state.nodes.size === 1 ? 'node' : 'nodes'} and ${state.relationships.size} ${state.relationships.size === 1 ? 'relationship' : 'relationships'} displayed.`}</p>}
       {Object.keys(outcome.summary.updates).length > 0 && <p className="update-counts">Updates: {Object.entries(outcome.summary.updates).map(([name, count]) => `${name}: ${count}`).join(' · ')}</p>}
       {outcome.summary.systemUpdates > 0 && <p>System updates: {outcome.summary.systemUpdates}</p>}
       {outcome.omittedValues && outcome.hasGraphValues && <p>Other returned values were omitted from the graph.</p>}

@@ -29,7 +29,19 @@ Display caps limit retained entities and never rewrite your Cypher or stop resul
 
 Run is disabled while a query/endpoint refresh is pending. Statements are never retried automatically. A transport failure or disconnect can leave a write outcome uncertain; check the database before manually repeating it. If a late final summary confirms completion, the app reports the previous connection's result counts without restoring its graph into the new workspace.
 
-The graph uses a force-directed layout and supports pan, zoom, fit, node dragging, and selection. Native property values stay intact in memory. Metadata, expansion, full property inspection, appearance editing, and visual mutations follow in later milestones. No graph data, query parameters, or credentials are persisted to browser storage.
+The graph uses a force-directed layout and supports pan, zoom, fit, node dragging, and selection. Native property values stay intact in memory. No graph data, query parameters, or credentials are persisted to browser storage.
+
+## Catalog, exploration and inspection
+
+The database catalog loads labels and relationship types independently, with a refresh button for each. Clicking a label replaces the graph with up to 25 nodes of that exact label, subject to the current display budget. The sample is identified in the status area; it leaves your query text and parameters intact. Labels have stable colors shared by the catalog, graph and inspector.
+
+Select a node or relationship to inspect its labels or type, exact `elementId`, properties and directed endpoints. Values are read only and carry type indicators. Integers retain all 64 bits; temporal, spatial, list and byte values have presentation formatters. Unrecognized native values stay intact and are identified as unsupported. Editing follows in a later milestone.
+
+Double-click a node, choose **Expand** in its right-click menu, or use the inspector's Expand button to reveal directly connected relationships and neighbors in either direction. **Show all relationships** on the canvas reveals relationships between currently visible nodes. The node menu restricts that action to relationships incident to that node, including self-loops. Parallel relationships keep their own identities and direction.
+
+Each exploration action requests up to 25 new relationships plus one lookahead to detect more results. **Load more relationships** continues by excluding already visible edges. **Exploration limits** configures the total visible graph budget, initially 1,000 nodes / 5,000 relationships and reset to your chosen query budget after a successful query. If a budget blocks growth, increase it, apply it, then load more. Reducing limits does not remove existing entities. Settled nodes keep their positions as new neighbors settle around them; exploration preserves the camera. Use **Fit graph** when you want to include new nodes in the view.
+
+**Dismiss** only hides the targeted entity. Dismissing a node also hides its visible incident relationships and keeps its neighbors. It makes no database call; later queries or exploration can reveal the data again. A query, dismissal or connection change invalidates older exploration responses. Right-click selects the entity under the pointer. For keyboard actions, focus the graph and press **Shift+F10**; Escape closes the menu. Creation and Delete menu entries remain disabled until their later milestones.
 
 The **Gesture demo** link opens the preserved milestone-1 fixture at `?demo`, isolated from database connections. Drag a node body to move it or its edge to draw; drop on a node/empty space; Escape cancels. All demo changes stay in memory.
 
@@ -54,4 +66,4 @@ npm run test:browser
 
 Browser tests use installed Google Chrome. They automatically run `build:browser-tests`, compiling the app and an isolated query fixture into ignored `dist-browser-tests/`, then serve that directory locally. The fixture supplies simulated database results to the real application and NVL; it does not establish live Neo4j behavior. `npm run build` creates the normal deployable `dist/` without that fixture. `npm run preview` serves `dist/` for manual inspection. Deployment needs only those static files; no application server is required.
 
-See [the roadmap](documents/ROADMAP.md), [architecture](documents/ARCHITECTURE.md), and [milestone 3 evidence/manual checklist](documents/verification/milestone-3.md). The query milestone's live acceptance remains open until the documented read/write checks run against a designated disposable database.
+See [the roadmap](documents/ROADMAP.md), [architecture](documents/ARCHITECTURE.md), [milestone 3 evidence/manual checklist](documents/verification/milestone-3.md), and [milestone 4 evidence/manual checklist](documents/verification/milestone-4.md). Live database checks remain distinct from simulated-driver verification; milestone 4 remains open until its generated reads and acceptance cases are verified against Neo4j.

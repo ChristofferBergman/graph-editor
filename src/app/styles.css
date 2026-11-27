@@ -86,3 +86,25 @@ footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 .query-warning, .endpoint-warning { border-left: 3px solid var(--accent); padding-left: 12px; margin-top: 12px; }
 .endpoint-warning button, .query-warning button { margin-top: 8px; }
 .update-counts { overflow-wrap: anywhere; }
+.catalog-panel, .inspector-panel { max-height: calc(100dvh - 130px); overflow: auto; }
+.catalog-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.catalog-heading h3 { margin: 0; }
+.catalog-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.catalog-chips button { max-width: 100%; height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere; text-align: left; color: var(--text); border-radius: 16px; }
+.label-chip, .type-chip { display: inline-block; border-radius: 12px; padding: 4px 9px; color: var(--text); background: var(--canvas); overflow-wrap: anywhere; }
+.inspector-entity-heading { margin-top: 20px; }
+.entity-fields { margin: 20px 0; }
+.entity-fields dt { color: var(--muted); margin-top: 12px; }
+.entity-fields dd { margin: 4px 0 0; font-family: monospace; overflow-wrap: anywhere; }
+.property-fields { margin: 0; }
+.property-fields > div { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.property-fields dt { overflow-wrap: anywhere; font-weight: 600; }
+.property-type, .read-only-note { color: var(--muted); font-size: .75rem; font-weight: 400; }
+.property-type { display: block; margin-top: 4px; }
+.property-fields dd { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: monospace; line-height: 1.6; max-height: 240px; overflow: auto; }
+.inspector-actions { margin-top: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
+.exploration-panel { padding: 8px 24px; border-bottom: 1px solid var(--border); font-size: .875rem; flex-shrink: 0; max-height: 24dvh; overflow: auto; }
+.exploration-panel summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
+.exploration-panel p, .exploration-panel button { margin: 4px 0; }
+.exploration-panel [role='alert'] { color: var(--danger); }
+.context-anchor { position: fixed; width: 1px; height: 1px; pointer-events: none; }

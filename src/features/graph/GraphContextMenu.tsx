@@ -1,0 +1,23 @@
+import { useRef } from 'react';
+import { Menu } from '@neo4j-ndl/react/menu';
+import type { WorkspaceState } from '../../state/workspace';
+import type { ExplorationRequest } from '../../neo4j/explorationOperations';
+
+export interface ContextTarget { x: number; y: number; selection: WorkspaceState['selection'] }
+export function GraphContextMenu({ target, busy, hasNodes, onExplore, onDismiss, onClose }: {
+  target: ContextTarget; busy: boolean; hasNodes: boolean; onExplore: (request: ExplorationRequest) => void;
+  onDismiss: (selection: NonNullable<WorkspaceState['selection']>) => void; onClose: () => void;
+}) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const selection = target.selection;
+  return <><span ref={anchor} className="context-anchor" style={{ left: target.x, top: target.y }} />
+    <Menu isOpen anchorRef={anchor} strategy="fixed" placement="bottom-start-top-start" minWidth={225} onClose={onClose} htmlAttributes={{ 'aria-label': `${selection?.kind ?? 'Canvas'} actions` }}>
+      {selection?.kind === 'node' && <Menu.Item title="Expand" isDisabled={busy} onClick={() => onExplore({ kind: 'expand', nodeId: selection.elementId })} />}
+      {selection?.kind !== 'relationship' && <Menu.Item title="Show all relationships" isDisabled={busy || !hasNodes} onClick={() => onExplore({ kind: 'reveal', ...(selection ? { nodeId: selection.elementId } : {}) })} />}
+      {selection ? <>
+        <Menu.Item title="Dismiss" description="Hide from this view" onClick={() => onDismiss(selection)} />
+        <Menu.Divider /><Menu.Item title="Delete" description="Deletion is not available yet" isDisabled />
+      </> : <><Menu.Divider /><Menu.Item title="Create new node" description="Creation is not available yet" isDisabled /></>}
+    </Menu>
+  </>;
+}

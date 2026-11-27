@@ -28,14 +28,14 @@ async function hydrate(service: ConnectionService, scope: ConnectionScope, extra
   return notices;
 }
 
-export async function executeQuery(service: ConnectionService, scope: ConnectionScope, request: StatementRequest, budget: DisplayBudget, current: () => boolean, onSummary: (summary: StatementSummary) => void = () => undefined): Promise<QueryOutcome> {
+export async function executeQuery(service: ConnectionService, scope: ConnectionScope, request: StatementRequest, budget: DisplayBudget, current: () => boolean, onSummary: (summary: StatementSummary) => void = () => undefined, mode: 'READ' | 'WRITE' = 'WRITE'): Promise<QueryOutcome> {
   const extractor = new GraphExtractor(budget);
   let records = 0;
   const summary = await service.runStatement(scope, request.text, request.parameters, (record) => {
     records++;
     if (!current() || !service.isCurrent(scope)) return;
     record.forEach((value: unknown) => extractor.consume(value));
-  });
+  }, mode);
   onSummary(summary);
   if (!current() || !service.isCurrent(scope)) throw new StaleConnectionError();
   const notices = await hydrate(service, scope, extractor, current);
