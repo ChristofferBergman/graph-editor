@@ -98,7 +98,7 @@ Drawing-hover follow-up (2026-11-27): a pointer-transparent accent ring follows 
 
 ## 6. Editable inspector, autocomplete and deletion
 
-- [ ] Milestone complete.
+- [x] Milestone complete.
 - [x] Add local inspector drafts, Save/Cancel, pending state, validation and dirty-draft navigation handling.
 - [x] Add/remove node labels with no rename action.
 - [x] Rename a selected relationship's type atomically, preserving direction, endpoints and properties; reconcile any changed `elementId`.
@@ -110,7 +110,7 @@ Drawing-hover follow-up (2026-11-27): a pointer-transparent accent ring follows 
 - [x] Implement node `DETACH DELETE` and relationship `DELETE`, reconciling only affected entities after commit.
 - [x] Refresh metadata after successful name changes/creation/deletion as appropriate.
 
-- [ ] Verify persisted edits, native-value preservation, replacement rollback and hidden-edge deletion against a designated disposable Neo4j database.
+- [x] Verify persisted edits, native-value preservation, replacement rollback and hidden-edge deletion against a designated disposable Neo4j database.
 
 **Acceptance:** verify integer limits without precision loss; distinguish missing, blank, zero and false; save one property without altering an existing datetime/point/list. Suggestions match prefixes regardless of case, work by keyboard, and allow a new case-sensitive name. Type replacement affects one relationship only and rolls back completely on failure. Deleting a node removes hidden incident edges but preserves all neighbor nodes; deleting an edge preserves endpoints. Dismiss remains a view-only operation.
 
