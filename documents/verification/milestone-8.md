@@ -9,7 +9,7 @@ Date: 2026-11-30. The user completed the first six milestone-8 checks before thi
 | Aura Free, Neo4j 2026.10 | User reported live testing and checked the release acceptance items | Browser, OS and app origin were not specified. No credentials or connection URLs were recorded. |
 | Google Chrome 158.0.8127.89, macOS 26.7.3, pixel ratios 1 and 2 | Automated real-browser checks with actual Needle/NVL | Simulated driver for successful database operations; does not independently prove server transactions. |
 | Self-managed / localhost, Neo4j 2025.06+ with Cypher 25 | Implemented connection policy and browser-driver failure/cancellation checks | No separate successful live self-managed target was reported for this release. Reachability, TLS and browser networking rules still apply. |
-| GitHub Pages production path `/graph-editor/` | Normal static production build served locally, real Chrome at both pixel densities | Pages is configured for Actions/HTTPS. The first hosted run stopped in browser tests; successful publication is not yet confirmed. |
+| GitHub Pages production path `/graph-editor/` | Normal static production build served locally, real Chrome at both pixel densities | User confirmed the revised workflow/deployment worked and requested milestone completion on 2026-11-30. Pages uses Actions/HTTPS. |
 | Development / build | Node 24.22.1, npm 11.19.1; CI selects Node 24 | Pinned React 19.3.1, Needle React 5.7.0/base 5.4.3, NVL 2.1.0 and driver 6.3.2 retained. |
 
 The supported server baseline remains Neo4j 2025.06+ with Cypher 25, checked by the connection probe. This is a minimum policy, not an exhaustive tested-version matrix. Aura 2026.10 is the recorded live release target.
@@ -37,7 +37,7 @@ Vite defaults to `/` for development/ordinary builds and reads the optional base
 
 The Pages config reuses browser settings but replaces the web server with a normal production preview server. Local runs build the representative project path first; CI uses the prebuilt artifact and configured actual path, including `/` for root sites. It does not serve the simulated-driver fixture. Smoke checks cover the editor, reload, connection-dialog masking/Escape, prefixed JavaScript/CSS/fonts/worker requests, successful worker-asset retrieval, lazy demo import and return navigation. NVL terminates its unused hierarchical worker in d3 mode, which can yield `ERR_ABORTED`; that specific expected cancellation is followed by an explicit HTTP/MIME check of the worker resource rather than being accepted as a missing asset.
 
-The [README](../../README.md) now covers setup, automatic Pages activation, scripts, connection requirements, capabilities and limitations. Detailed daily-use behavior moved to the [user guide](../USER_GUIDE.md). Architecture/product/roadmap records distinguish the live Aura result, automated checks, self-managed compatibility policy and unexecuted hosted deployment.
+The [README](../../README.md) now covers setup, automatic Pages activation, scripts, connection requirements, capabilities and limitations. Detailed daily-use behavior moved to the [user guide](../USER_GUIDE.md). Architecture/product/roadmap records distinguish the live Aura result, automated checks, self-managed compatibility policy and user-confirmed hosted deployment.
 
 ## Verification commands
 
@@ -50,7 +50,7 @@ npm run test:browser
 npm run test:pages
 ```
 
-Type check, lint and **168 unit/component tests** pass. The normal and project-path production builds pass, as do all **102 normal/Retina Chrome regression checks** and the **four production Pages checks**. The script lists exactly those four checks. Workflow YAML was parsed locally, checking the `main` trigger, manual dispatch, deployment gates, immutable action references and `dist` artifact path. Local Markdown links and production fixture exclusion were checked. The original workflow subsequently ran on GitHub and failed as detailed below; the revised workflow still needs its hosted run.
+Type check, lint and **168 unit/component tests** pass. The normal and project-path production builds pass, as do all **102 normal/Retina Chrome regression checks** and the **four production Pages checks**. The script lists exactly those four checks. Workflow YAML was parsed locally, checking the `main` trigger, manual dispatch, deployment gates, immutable action references and `dist` artifact path. Local Markdown links and production fixture exclusion were checked. The original workflow subsequently ran on GitHub and failed as detailed below; the user subsequently confirmed that the revised workflow/deployment worked.
 
 [Production editor at the Pages project path](milestone-8-pages.png). No test driver or fixture data enters the published output. The existing large-bundle advisory remains; optimizing it is later polish, not a reason to alter the initial-release scope.
 
@@ -67,10 +67,10 @@ Measured timings from GitHub's step metadata:
 | Dependency installation | 1m20s |
 | Chrome installation | 25s |
 
-The revised workflow retains all coverage, puts normal/Retina suites on separate runners, runs the build/Pages job alongside them, and removes the second production build by smoke-testing the artifact that will be uploaded. `npm ci --prefer-offline` uses the existing npm cache; the successful build job can now save its cache even if a browser job fails. No test retries or increased timeouts hide a failed assertion. CI uses per-test list output plus an HTML report, and failure artifacts retain the report, screenshots and traces. Workflow structure/action contracts were validated locally; the new GitHub duration cannot be measured until the updated workflow runs. These changes reduce the serial critical path rather than promising an unmeasured time target.
+The revised workflow retains all coverage, puts normal/Retina suites on separate runners, runs the build/Pages job alongside them, and removes the second production build by smoke-testing the artifact that will be uploaded. `npm ci --prefer-offline` uses the existing npm cache; the successful build job can now save its cache even if a browser job fails. No test retries or increased timeouts hide a failed assertion. CI uses per-test list output plus an HTML report, and failure artifacts retain the report, screenshots and traces. Workflow structure/action contracts were validated locally; the user confirmed the updated workflow worked but did not report its duration. These changes reduce the serial critical path rather than promising an unmeasured time target.
 
-The prebuilt project-path smoke checks pass without rebuilding, and root-path support is also checked with the same prebuilt mode. The repository Pages API confirms `build_type: workflow` and HTTPS enabled, so its publishing-source setting already matches the workflow. The next action is to push the fixes to `main`.
+The prebuilt project-path smoke checks pass without rebuilding, and root-path support is also checked with the same prebuilt mode. The repository Pages API confirms `build_type: workflow` and HTTPS enabled, so its publishing-source setting already matches the workflow. The user subsequently pushed the fixes and confirmed the deployment worked.
 
 ## First successful hosted run
 
-After pushing the fixes to `main`, check successful build/browser/deploy jobs and open the environment URL. Reload the editor, open/close Connect, visit the gesture demo and return. Recheck the actual Aura connection from that HTTPS origin, since browser network permissions and credential/preferences storage belong to the app origin. Successful publication remains unverified until it happens. The overall milestone-8 checkbox remains open for this final confirmation, with the user's completed checks preserved.
+On 2026-11-30 the user confirmed that the revised GitHub Pages workflow/deployment worked and explicitly requested milestone 8 be marked complete. This closes the remaining hosted-deployment acceptance item. The user’s earlier live Aura Free / Neo4j 2026.10 checks and the automated evidence above remain unchanged. No new hosted duration or run identifier was supplied.

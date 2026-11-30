@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Milestones 1–7 are complete. The user completed the live milestone-8 release checks against Aura Free / Neo4j 2026.10. Automatic GitHub Pages deployment support, production-path smoke checks and release documentation are implemented. The first hosted run stopped on a browser-test synchronization race; that test is fixed locally and the workflow now runs its browser resolutions in parallel. Successful publication still needs confirmation after pushing the fixes to `main`. Historical milestone records retain their original test runs; [milestone 8 verification](verification/milestone-8.md) is the current support/evidence matrix. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+Milestones 1–8 are complete. The user completed the live release checks against Aura Free / Neo4j 2026.10 and confirmed successful GitHub Pages deployment after the workflow fix. The initial release is verified; milestones 9–12 cover follow-up editors and polish. Historical milestone records retain their original test runs; [milestone 8 verification](verification/milestone-8.md) is the current support/evidence matrix. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
 
 Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
 
@@ -137,7 +137,7 @@ Verification (2026-11-30): type check, lint, 168 unit/component tests, static pr
 
 ## 8. Initial release verification
 
-- [ ] Milestone complete.
+- [x] Milestone complete.
 - [x] Exercise the complete connect → query → expand → create → edit → dismiss/delete journey against a disposable database.
 - [x] Test routed read-after-write behavior and the documented Aura/self-managed support matrix.
 - [x] Verify pending operations, failed saves, disconnects, stale reads, dirty drafts, double event delivery and uncertain mutation outcomes.
@@ -147,11 +147,11 @@ Verification (2026-11-30): type check, lint, 168 unit/component tests, static pr
 - [x] Make it possible to deploy app with GitHub pages (so that it deploys automatically when changes are pushed to GitHub)
 - [x] Add a concise README with setup, scripts, connection requirements, current capabilities and known limitations.
 - [x] Reconcile implementation with product/architecture documents.
-- [ ] Confirm the first hosted Pages build/deploy and HTTPS-origin smoke check after enabling the Actions source and pushing `main`.
+- [x] Confirm the first hosted Pages build/deploy and HTTPS-origin smoke check after enabling the Actions source and pushing `main`.
 
 **Acceptance:** all initial-release requirements work on tested environments, including actual NVL drawing and real persisted edits. Documentation accurately separates verified support from assumptions. No milestone is marked complete merely because mocked tests pass.
 
-Verification (2026-11-30): the user's six checked acceptance items are retained as user verification against Aura Free / Neo4j 2026.10; no separate live self-managed result or browser/OS was reported. Type check, lint, 168 unit/component tests, normal/project-path production builds, all 102 Chrome regression checks and the production Pages checks pass at pixel ratios 1/2. The first hosted workflow passed 101/102 browser checks and failed on selection before a replacement query/layout was ready. The test now waits for readiness and passes six repeated checks with delayed queries. The revised workflow retains coverage across parallel normal/Retina jobs, reuses one production build for Pages checks, prefers cached npm packages and retains failure diagnostics. Pages is correctly configured; successful publication and revised hosted timing await the next push. See [release verification](verification/milestone-8.md#workflow-failure-and-runtime-follow-up-2026-11-30).
+Verification (2026-11-30): the user's six checked acceptance items are retained as user verification against Aura Free / Neo4j 2026.10; no separate live self-managed result or browser/OS was reported. Type check, lint, 168 unit/component tests, normal/project-path production builds, all 102 Chrome regression checks and the production Pages checks pass at pixel ratios 1/2. The first hosted workflow passed 101/102 browser checks and failed on selection before a replacement query/layout was ready. The test now waits for readiness and passes six repeated checks with delayed queries. The revised workflow retains coverage across parallel normal/Retina jobs, reuses one production build for Pages checks, prefers cached npm packages and retains failure diagnostics. The user confirmed the revised workflow/deployment worked and requested milestone completion. The revised hosted duration was not reported. See [release verification](verification/milestone-8.md#workflow-failure-and-runtime-follow-up-2026-11-30).
 
 ## 9. Typed property lists
 

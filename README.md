@@ -30,7 +30,7 @@ GRAPH_EDITOR_BASE_PATH=/graph-editor/ npm run build
 GRAPH_EDITOR_BASE_PATH=/graph-editor/ npm run preview
 ```
 
-Open `http://127.0.0.1:4173/graph-editor/`. Rebuild with plain `npm run build` to return to the root path. A first hosted run found a browser-test synchronization race, fixed locally; the first successful hosted deployment still needs confirmation. See the [release record](documents/verification/milestone-8.md#workflow-failure-and-runtime-follow-up-2026-11-30).
+Open `http://127.0.0.1:4173/graph-editor/`. Rebuild with plain `npm run build` to return to the root path. The user confirmed successful hosted deployment after the browser-test synchronization fix; milestone 8 is complete. See the [release record](documents/verification/milestone-8.md#workflow-failure-and-runtime-follow-up-2026-11-30).
 
 See [Vite’s Pages guide](https://vite.dev/guide/static-deploy.html#github-pages) and [GitHub’s custom workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
