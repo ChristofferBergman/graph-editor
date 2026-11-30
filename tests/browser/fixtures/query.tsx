@@ -24,6 +24,13 @@ const edge = relationship('r', 'a', 'b');
 const params = new URLSearchParams(window.location.search);
 const explorationMode = params.has('explore');
 const creationMode = params.has('create');
+const appearanceMode = params.has('appearance');
+const appearanceNodes = [
+  node('appearance-multi', ['Project', 'Person'], { name: 'Private Alice', title: 'Project view', exact: neo4j.int('9223372036854775807') }),
+  node('appearance-missing', ['Project'], { name: '', title: '' }),
+  node('appearance-unlabeled', [], { name: 'Private unlabeled value' }),
+  node('appearance-single', ['Person'], { name: 'Solo' }),
+];
 const savedNodes = new Map([a, b].map((node) => [node.elementId, node]));
 const savedEdges = new Map([[edge.elementId, edge]]);
 let creationSerial = 0;
@@ -39,7 +46,7 @@ let failedLabels = false;
 const driver = queryDriver(async (call, consume) => {
   if (call.text.includes('CALL db.labels()')) {
     if (params.has('failLabels') && !failedLabels) { failedLabels = true; throw new Error('Fixture labels permission failure'); }
-    for (const label of explorationMode ? ['Person', 'Place', oddLabel] : ['Person']) consume(new neo4j.Record(['label'], [label]));
+    for (const label of appearanceMode ? ['Person', 'Project'] : explorationMode ? ['Person', 'Place', oddLabel] : ['Person']) consume(new neo4j.Record(['label'], [label]));
     return summary();
   }
   if (call.text.includes('CALL db.relationshipTypes()')) {
@@ -48,6 +55,10 @@ const driver = queryDriver(async (call, consume) => {
     return summary();
   }
   window.__queryTestCalls.push(call);
+  if (appearanceMode) {
+    consume(row(appearanceNodes, relationship('appearance-edge', 'appearance-multi', 'appearance-single')));
+    return summary();
+  }
   if (creationMode) {
     if (Object.values(creationStatements).includes(call.text)) {
       window.__creationAttempts.push(call);
@@ -125,4 +136,6 @@ window.__editTest = editing;
 if (params.get('editFail') === 'constraint') editing.controls.failure = 'constraint';
 if (params.get('editFail') === 'unknown') editing.controls.failure = 'unknown';
 if (params.has('editSlow')) editing.controls.delay = 650;
-createRoot(root).render(<StrictMode><NeedleThemeProvider theme="light"><App connectionService={new ConnectionService(() => params.has('edit') ? editing.driver : driver)} /></NeedleThemeProvider></StrictMode>);
+createRoot(root).render(<StrictMode><NeedleThemeProvider theme="light"><App connectionService={new ConnectionService(() => params.has('edit') ? editing.driver : appearanceMode ? {
+  ...driver, inspect: async (database) => ({ ...await driver.inspect(database), database: database || 'test-home' }),
+} : driver)} /></NeedleThemeProvider></StrictMode>);

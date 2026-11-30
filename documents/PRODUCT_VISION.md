@@ -45,9 +45,9 @@ Fetch database labels using `CALL db.labels()` and relationship types using `CAL
 
 Assign each label a stable default color and use that same color in the sidebar and graph. Clicking a label executes the equivalent of `MATCH (n:LABEL) RETURN n LIMIT 25`, with safe handling of the actual label name, replacing the current graph.
 
-The right panel offers label styling: color, caption property or label-name fallback, and explicit priority for nodes with multiple labels. The highest-priority applicable label controls the node's color and caption configuration. Missing caption properties fall back to that label's name. Unlabeled nodes have a neutral style and a visible “Unlabeled” caption. Ordering must be deterministic for newly discovered or unconfigured labels.
+The right panel offers label styling: color presets/custom hex, a caption property or the label name, and explicit priority for nodes with multiple labels. The highest-priority applicable label controls the node's color and caption configuration. Default captions use `name`; missing, blank or unsupported values fall back to that label's name. Zero, false and exact native integers remain meaningful values. Unlabeled nodes have a fixed neutral style and a visible “Unlabeled” caption. Explicit ranks come first, then newly discovered or unconfigured labels sort deterministically by name. Changes apply immediately without disturbing positions, pins, the camera or unsaved inspector edits. Reset a label's style or all appearance settings for the active database.
 
-Save visualization settings in versioned browser local storage, scoped to the connection and resolved database. Settings affect presentation only. A style editor never changes database labels or properties.
+Save visualization settings in versioned browser local storage, scoped to the normalized connection URL and resolved database. Accounts using the same endpoint/database in this browser share appearance preferences without storing usernames. Settings affect presentation only. A style editor never changes database labels or properties. Corrupt/unsupported preferences fall back to defaults; blocked or full storage leaves the editor usable with an explanatory notice and in-memory changes.
 
 ## Exploration and context menus
 

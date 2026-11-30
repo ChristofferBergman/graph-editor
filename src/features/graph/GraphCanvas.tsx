@@ -13,6 +13,8 @@ import type { GraphPosition } from '../../state/workspace';
 import { clientToWorld } from './drawing';
 import { useCreationDrawing } from './useCreationDrawing';
 import { resumeForce } from './forceLayout';
+import { defaultAppearance } from '../appearance/appearance';
+import type { AppearanceSettings } from '../appearance/appearance';
 
 const options: NvlOptions = { instanceId: 'workspace', renderer: 'canvas', layout: 'd3Force', disableWebGL: true, disableTelemetry: true, maxZoom: 2 };
 const interactions = { selectOnClick: false, selectOnRelease: false, excludeNodeMargin: true, drawShadowOnHover: true,
@@ -20,13 +22,14 @@ const interactions = { selectOnClick: false, selectOnRelease: false, excludeNode
 
 /** NVL gets a visual projection only; canonical native properties stay in graph state. */
 export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = false, onExplore = () => undefined, onDismiss = () => undefined,
-  onCreate = () => undefined, onMove = () => undefined, creationLocked = false, mutationPending = false, children, onDelete, deleteDisabled = false, onRenameRelationship }: {
+  onCreate = () => undefined, onMove = () => undefined, creationLocked = false, mutationPending = false, children, onDelete, deleteDisabled = false, onRenameRelationship, appearance = defaultAppearance }: {
   connected: boolean; onConnect: () => void; workspace: WorkspaceState; onSelect: (selection: WorkspaceState['selection']) => void;
   busy?: boolean; onExplore?: (request: ExplorationRequest) => void; onDismiss?: (selection: NonNullable<WorkspaceState['selection']>) => void;
   onCreate?: (request: CreationRequest) => void; onMove?: (positions: ReadonlyMap<string, GraphPosition>) => void; creationLocked?: boolean; mutationPending?: boolean;
   children?: ReactNode;
   onDelete?: (selection: NonNullable<WorkspaceState['selection']>) => void; deleteDisabled?: boolean;
   onRenameRelationship?: (id: string) => void;
+  appearance?: AppearanceSettings;
 }) {
   const nvl = useRef<NVL>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -35,7 +38,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
   const fitFrame = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(workspace.nodes.size === 0);
-  const { nodes, relationships } = useMemo(() => visualizeGraph(workspace, workspace.selection), [workspace]);
+  const { nodes, relationships } = useMemo(() => visualizeGraph(workspace, workspace.selection, appearance), [workspace, appearance]);
   const topologyKey = useMemo(() => JSON.stringify([[...workspace.nodes.keys()], [...workspace.relationships.values()].map(({ elementId, startNodeElementId, endNodeElementId }) => [elementId, startNodeElementId, endNodeElementId])]), [workspace.nodes, workspace.relationships]);
   const positioned = useRef(new Set<string>());
   const pinnedIds = useRef(new Set<string>());

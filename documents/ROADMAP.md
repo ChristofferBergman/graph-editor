@@ -123,17 +123,17 @@ Interaction follow-up (2026-11-27): Enter accepts typed label/type names without
 
 ## 7. Appearance editor and local preferences
 
-- [ ] Milestone complete.
-- [ ] Add label color and caption configuration to the right-side style panel.
-- [ ] Add explicit priority ordering for nodes with multiple labels.
-- [ ] Define deterministic fallbacks for missing captions, unconfigured labels and unlabeled nodes.
-- [ ] Persist versioned visualization settings by connection and resolved database in local storage.
-- [ ] Validate/migrate stored settings and handle corrupt or unavailable storage gracefully.
-- [ ] Apply changes immediately to the sidebar and graph without database mutations or unnecessary layout resets.
+- [x] Milestone complete.
+- [x] Add label color and caption configuration to the right-side style panel.
+- [x] Add explicit priority ordering for nodes with multiple labels.
+- [x] Define deterministic fallbacks for missing captions, unconfigured labels and unlabeled nodes.
+- [x] Persist versioned visualization settings by connection and resolved database in local storage.
+- [x] Validate/migrate stored settings and handle corrupt or unavailable storage gracefully.
+- [x] Apply changes immediately to the sidebar and graph without database mutations or unnecessary layout resets.
 
 **Acceptance:** changing label priority changes the chosen color/caption on a multi-label node. Reload restores preferences; switching databases does not leak them across scopes. No password, graph property map or entity ID is persisted with the settings.
 
-Verification: pending.
+Verification (2026-11-30): type check, lint, 168 unit/component tests, static production build and all 102 normal/Retina Chrome checks pass. Twenty-five new unit/component cases cover priority, native captions, fallbacks, contrast, validation, scoped restore/reset and storage failures. Twelve new browser checks verify live styling, keyboard priority, reload and endpoint/resolved-database isolation, allowlisted storage, corrupt/unsupported settings and blocked/full storage. Styling preserves settled coordinates, manual pins, zoom and inspector drafts without issuing database calls. Unknown preference versions reset safely; no older appearance schema exists to migrate. This milestone requires no live database writes. See [verification and screenshot](verification/milestone-7.md).
 
 ## 8. Initial release verification
 

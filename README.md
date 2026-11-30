@@ -13,7 +13,7 @@ npm run dev
 
 Open the URL printed by Vite, then choose **Connect**. Enter the connection URL, optional database, username, and password. A blank database uses your default database; its resolved name and the reported server version appear after verification. This increment targets **Neo4j 2025.06+ with Cypher 25** and verifies it with the read-only statement `CYPHER 25 RETURN 1 AS connected`.
 
-The browser remembers the last submitted connection URL and database, including a blank default-database choice. Reload restores those fields without connecting automatically. Only those two fields are saved in app local storage; username, password, tokens and graph data are excluded. Corrupt or blocked storage falls back to the defaults.
+The browser remembers the last submitted connection URL and database, including a blank default-database choice. Reload restores those fields without connecting automatically. App local storage contains those two fields and any appearance preferences you choose; usernames, passwords, tokens and graph data are excluded. Corrupt or blocked storage falls back to the defaults.
 
 The login form supports password-manager autofill and offers verified username/password credentials to the browser’s password manager where supported. Your browser’s settings control save/update prompts and autofill. Use HTTPS or localhost for the explicit password-manager integration; other browsers can use their normal login-form handling. Saved credentials belong to the editor’s website origin, so check the selected account when switching Neo4j servers.
 
@@ -76,6 +76,16 @@ A save refetches the entity to detect observed changes to edited fields. Unrelat
 **Delete** in an entity’s context menu or inspector requires confirmation. Node deletion uses `DETACH DELETE`, removing all incident relationships, including hidden ones; neighboring nodes stay. Relationship deletion removes only that edge and preserves endpoints. Visible maps change after confirmed commit. **Dismiss** continues to hide entities without database writes. Metadata refreshes after confirmed visual creation, inspector saves and deletion. There is no database undo.
 
 The client paths are covered by simulated-driver tests. Server-side name/property syntax, persisted type replacement/rollback and deletion scope still need the [milestone-6 live checks](documents/verification/milestone-6.md) on a designated disposable database.
+
+## Appearance
+
+The right-side **Appearance** panel lets you choose a label, set its color using presets or a six-digit hex value, and use either a property value or the label name as its caption. Changes apply immediately to the graph and label chips without saving to Neo4j, discarding inspector drafts, moving settled nodes or resetting the camera. The panel scrolls independently of the graph.
+
+Move labels up or down in **Label priority**; the highest matching label controls both color and caption for a multi-label node. Explicit ranks come first, followed by newly discovered/unconfigured labels in deterministic alphabetical order. Default styles keep the existing stable label colors and use the `name` property. Missing, blank or unsupported caption values fall back to the controlling label. Zero, false and exact Neo4j integers remain meaningful captions; native values stay intact. Unlabeled nodes always use neutral gray and “Unlabeled”.
+
+Preferences restore after reconnect/reload and belong to the normalized connection URL and **resolved database**, so a blank home-database choice and its explicit name share settings. Different endpoints/databases remain separate. Preferences are shared across accounts using the same database in this browser; no username is stored. Only label names, chosen colors, caption-property keys and explicit ranks are saved, never property values, graph maps, entity IDs, queries or credentials. **Use default style** resets one label’s color/caption; **Reset appearance** resets this database’s styles and priority.
+
+Corrupt or unsupported saved versions use defaults with a notice. If browser storage is blocked or full, styling keeps working in memory and a notice explains that it will not persist. See [milestone 7 verification](documents/verification/milestone-7.md).
 
 ## Direct browser connections
 
