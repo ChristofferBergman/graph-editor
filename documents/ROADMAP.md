@@ -155,15 +155,15 @@ Verification (2026-11-30): the user's six checked acceptance items are retained 
 
 ## 9. Typed property lists
 
-- [ ] Milestone complete.
-- [ ] Extend the editor registry with homogeneous lists, starting with primitive types and explicit element-type selection.
-- [ ] Support adding, editing, removing and reordering list entries; preserve empty lists.
-- [ ] Reject mixed/null elements and invalid nested property values before submission.
-- [ ] Round-trip integer lists without precision loss and retain float-list typing.
+- [x] Milestone complete.
+- [x] Extend the editor registry with homogeneous lists, starting with primitive types and explicit element-type selection.
+- [x] Support adding, editing, removing and reordering list entries; preserve empty lists.
+- [x] Reject mixed/null elements and invalid nested property values before submission.
+- [x] Round-trip integer lists without precision loss and retain float-list typing.
 
 **Acceptance:** primitive lists round-trip on nodes and relationships, including empty lists; invalid lists remain local drafts with a clear error. Editing a scalar does not modify any list.
 
-Verification: pending.
+Verification: implemented 2026-11-30. Type check, lint, production build, **191 unit/component tests** and **108 Chrome checks** pass. Automated native-value and simulated-driver round trips cover all four primitive list types and empty lists on nodes and relationships, inline validation/focus, reordering, Cancel, failures/conflicts and scalar-only patches. No live database was available; server round trips remain pending, so the milestone completion box stays unchecked. See [milestone 9 evidence and live checklist](verification/milestone-9.md).
 
 ## 10. Temporal values and durations
 

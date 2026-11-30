@@ -1,0 +1,42 @@
+import { useEffect, useRef } from 'react';
+import { Combobox } from '@neo4j-ndl/react/combobox';
+import { OutlinedButton } from '@neo4j-ndl/react/outlined-button';
+import type { ListDraft } from './propertyCodec';
+import { primitiveTypes } from './propertyCodec';
+import { PrimitiveInput } from './PrimitiveInput';
+import type { PropertyErrors } from '../../state/inspectorDraft';
+
+export function ListEditor({ name, list, errors, disabled, onChange }: {
+  name: string; list: ListDraft; errors?: PropertyErrors; disabled: boolean; onChange: (list: ListDraft) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const previousNext = useRef(list.nextEntry);
+  useEffect(() => {
+    if (list.nextEntry > previousNext.current) root.current?.querySelector<HTMLElement>('li:last-child input')?.focus();
+    previousNext.current = list.nextEntry;
+  }, [list.nextEntry]);
+  function move(index: number, offset: number) {
+    const entries = [...list.entries];
+    const [entry] = entries.splice(index, 1);
+    if (entry) entries.splice(index + offset, 0, entry);
+    onChange({ ...list, entries });
+  }
+  return <div ref={root} className="list-editor">
+    <Combobox label={`Element type for ${name}`} isMulti={false} isSearchable={false} isFluid size="small" isDisabled={disabled}
+      options={primitiveTypes.map((type) => ({ value: type, label: type }))} value={{ value: list.elementType, label: list.elementType }}
+      onChange={(option) => { if (option) onChange({ ...list, elementType: option.value, entries: list.entries.map((entry) => ({ ...entry, text: option.value === 'Boolean' && entry.text !== 'true' && entry.text !== 'false' ? 'false' : entry.text })) }); }} />
+    {list.entries.length === 0 && <p>Empty list []. Choose an element type, then add entries.</p>}
+    {list.entries.length > 1 && <p>All entries use the selected type. Keep at most one entry to switch to a scalar.</p>}
+    {errors?.value && !errors.entries?.size && <p role="alert">{errors.value}</p>}
+    <ol className="list-entries" aria-label={`Entries for ${name}`}>{list.entries.map((entry, index) => <li key={entry.id}>
+      <PrimitiveInput type={list.elementType} text={entry.text} label={`Entry ${index + 1} for ${name}`} error={errors?.entries?.get(entry.id)} disabled={disabled}
+        onChange={(text) => onChange({ ...list, entries: list.entries.map((item) => item.id === entry.id ? { ...item, text } : item) })} />
+      <div className="list-entry-actions">
+        <OutlinedButton size="small" isDisabled={disabled || index === 0} htmlAttributes={{ 'aria-label': `Move entry ${index + 1} up in ${name}` }} onClick={() => move(index, -1)}>Up</OutlinedButton>
+        <OutlinedButton size="small" isDisabled={disabled || index === list.entries.length - 1} htmlAttributes={{ 'aria-label': `Move entry ${index + 1} down in ${name}` }} onClick={() => move(index, 1)}>Down</OutlinedButton>
+        <OutlinedButton size="small" isDisabled={disabled} htmlAttributes={{ 'aria-label': `Remove entry ${index + 1} from ${name}` }} onClick={() => onChange({ ...list, entries: list.entries.filter((item) => item.id !== entry.id) })}>Remove</OutlinedButton>
+      </div>
+    </li>)}</ol>
+    <OutlinedButton size="small" isDisabled={disabled} onClick={() => onChange({ ...list, entries: [...list.entries, { id: String(list.nextEntry), text: list.elementType === 'Boolean' ? 'false' : '' }], nextEntry: list.nextEntry + 1 })}>Add entry to {name}</OutlinedButton>
+  </div>;
+}

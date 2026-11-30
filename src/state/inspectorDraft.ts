@@ -1,13 +1,21 @@
 import type { GraphNode, GraphRelationship, WorkspaceState } from './workspace';
-import { editableType, editText, parseProperty, propertyEqual } from '../features/inspector/propertyCodec';
-import type { PrimitiveType } from '../features/inspector/propertyCodec';
+import { editableType, editText, makeListDraft, parseList, parseProperty, propertyEqual } from '../features/inspector/propertyCodec';
+import type { EditableType, ListDraft } from '../features/inspector/propertyCodec';
 
 export type EntitySelection = NonNullable<WorkspaceState['selection']>;
 export type GraphEntity = GraphNode | GraphRelationship;
-export interface PropertyDraft { id: string; originalKey: string | null; key: string; type: PrimitiveType | 'Unsupported'; text: string; removed: boolean }
+export interface PropertyDraft { id: string; originalKey: string | null; key: string; type: EditableType | 'Unsupported'; text: string; list?: ListDraft; removed: boolean }
 export interface InspectorDraft { selection: EntitySelection; original: GraphEntity; labels: string[]; type: string; rows: PropertyDraft[]; nextRow: number }
 export interface EntityPatch { patch: Record<string, unknown>; removed: string[]; labelsAdded: string[]; labelsRemoved: string[]; type: string | null }
-export interface PropertyErrors { key?: string; value?: string }
+export interface PropertyErrors { key?: string; value?: string; entries?: Map<string, string> }
+export function draftValue(row: PropertyDraft): unknown {
+  if (row.type === 'List') {
+    if (!row.list) throw new Error('Choose a list element type.');
+    return parseList(row.list);
+  }
+  if (row.type === 'Unsupported') throw new Error('Choose a supported type for new values.');
+  return parseProperty(row.type, row.text);
+}
 export function validateDraft(draft: InspectorDraft) {
   const properties = new Map<string, PropertyErrors>();
   const seen = new Set<string>();
@@ -21,7 +29,14 @@ export function validateDraft(draft: InspectorDraft) {
     if (row.type === 'Unsupported') {
       if (row.originalKey === null || editableType(draft.original.properties[row.originalKey]) !== 'Unsupported') errors.value = 'Choose a supported type for new values.';
     } else {
-      try { parseProperty(row.type, row.text); } catch (error) { errors.value = error instanceof Error ? error.message : 'Check this value.'; }
+      try { draftValue(row); } catch (error) { errors.value = error instanceof Error ? error.message : 'Check this value.'; }
+      if (row.type === 'List' && row.list) {
+        errors.entries = new Map();
+        for (const entry of row.list.entries) {
+          try { parseProperty(row.list.elementType, entry.text); }
+          catch (error) { errors.entries.set(entry.id, error instanceof Error ? error.message : 'Check this value.'); }
+        }
+      }
     }
     if (errors.key || errors.value) properties.set(row.id, errors);
   }
@@ -31,13 +46,19 @@ export function validateDraft(draft: InspectorDraft) {
 export function makeDraft(selection: EntitySelection, entity: GraphEntity): InspectorDraft {
   const entries = Object.entries(entity.properties).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   return { selection, original: entity, labels: 'labels' in entity ? [...entity.labels] : [], type: 'type' in entity ? entity.type : '',
-    rows: entries.map(([key, value], index) => ({ id: String(index), originalKey: key, key, type: editableType(value), text: editableType(value) === 'Unsupported' ? '' : editText(value), removed: false })), nextRow: entries.length };
+    rows: entries.map(([key, value], index) => ({ id: String(index), originalKey: key, key, type: editableType(value), text: Array.isArray(value) || editableType(value) === 'Unsupported' ? '' : editText(value),
+      ...(Array.isArray(value) && editableType(value) === 'List' ? { list: makeListDraft(value) } : {}), removed: false })), nextRow: entries.length };
 }
 export function draftDirty(draft: InspectorDraft | null): boolean {
   if (!draft) return false;
   if ('labels' in draft.original ? draft.labels.length !== draft.original.labels.length || draft.labels.some((label) => !('labels' in draft.original) || !draft.original.labels.includes(label)) : draft.type !== draft.original.type) return true;
   return draft.rows.some((row) => row.removed ? row.originalKey !== null : row.originalKey === null || row.key !== row.originalKey ||
-    row.type !== editableType(draft.original.properties[row.originalKey]) || (row.type !== 'Unsupported' && row.text !== editText(draft.original.properties[row.originalKey])));
+    row.type !== editableType(draft.original.properties[row.originalKey]) || (row.type === 'List' ? listDirty(row, draft.original.properties[row.originalKey]) : row.type !== 'Unsupported' && row.text !== editText(draft.original.properties[row.originalKey])));
+}
+function listDirty(row: PropertyDraft, original: unknown) {
+  if (!Array.isArray(original) || !row.list) return true;
+  const previous = makeListDraft(original);
+  return (row.list.entries.length > 0 && previous.elementType !== row.list.elementType) || previous.entries.length !== row.list.entries.length || previous.entries.some((entry, i) => entry.text !== row.list?.entries[i]?.text);
 }
 export function buildPatch(draft: InspectorDraft): EntityPatch {
   const errors = validateDraft(draft);
@@ -50,7 +71,7 @@ export function buildPatch(draft: InspectorDraft): EntityPatch {
     if (row.removed) { if (row.originalKey !== null) removed.add(row.originalKey); continue; }
     keys.add(row.key);
     if (row.type === 'Unsupported') continue;
-    const value = parseProperty(row.type, row.text);
+    const value = draftValue(row);
     if (!Object.hasOwn(draft.original.properties, row.key) || !propertyEqual(value, draft.original.properties[row.key])) patch[row.key] = value;
   }
   for (const key of keys) removed.delete(key);

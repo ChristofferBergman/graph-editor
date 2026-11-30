@@ -81,3 +81,51 @@ it('accepts a typed name on Enter while ignoring composition and repeated Enter 
   expect(pick).not.toHaveBeenCalled();
   fireEvent.keyDown(input, { key: 'Enter' }); expect(pick).toHaveBeenCalledExactlyOnceWith('New name');
 });
+
+it('edits, reorders and removes integer entries locally, focuses invalid entries, and saves only the list delta', async () => {
+  const { db } = await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Entry 1 for list').value).toBe('9223372036854775807');
+  fireEvent.click(screen.getByRole('button', { name: 'Add entry to list' }));
+  const second = screen.getByLabelText<HTMLInputElement>('Entry 2 for list');
+  expect(document.activeElement).toBe(second);
+  fireEvent.change(second, { target: { value: 'text' } });
+  expect(second.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(document.activeElement).toBe(second)); expect(db.calls).toHaveLength(0);
+  fireEvent.change(second, { target: { value: '-9223372036854775808' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Move entry 2 up in list' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Entry 1 for list').value).toBe('-9223372036854775808');
+  fireEvent.click(screen.getByRole('button', { name: 'Move entry 1 down in list' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove entry 1 from list' }));
+  expect(db.commits).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(Object.keys(db.calls[1]!.parameters.patch as object)).toEqual(['list']);
+  expect(db.nodes.get('a')!.properties.list.map(String)).toEqual(['-9223372036854775808']);
+});
+
+it('saves an empty list without removing the property; Cancel discards list removal', async () => {
+  const { db } = await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove entry 1 from list' }));
+  expect(screen.getByText(/Empty list \[\]/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(db.nodes.get('a')!.properties.list).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove list' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(db.commits).toBe(1); expect(db.nodes.get('a')!.properties.list).toEqual([]);
+});
+
+it('treats the element type of an existing empty list as a local choice until an entry is added', async () => {
+  const { db } = await setup();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove entry 1 from list' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('combobox', { name: 'Element type for list' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Integer' }));
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Add entry to list' }));
+  fireEvent.change(screen.getByLabelText('Entry 1 for list'), { target: { value: '42' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(db.nodes.get('a')!.properties.list.map(String)).toEqual(['42']); expect(db.commits).toBe(2);
+});

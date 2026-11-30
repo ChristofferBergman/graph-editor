@@ -1,6 +1,5 @@
 import { TextInput } from '@neo4j-ndl/react/text-input';
 import { Combobox } from '@neo4j-ndl/react/combobox';
-import { Checkbox } from '@neo4j-ndl/react/checkbox';
 import { OutlinedButton } from '@neo4j-ndl/react/outlined-button';
 import { FilledButton } from '@neo4j-ndl/react/filled-button';
 import type { InspectorController, InspectorState } from '../../state/InspectorController';
@@ -12,6 +11,9 @@ import { primitiveTypes } from './propertyCodec';
 import { propertyDisplay } from './propertyDisplay';
 import { NamePicker } from './NamePicker';
 import { labelColor } from '../graph/visualization';
+import { PrimitiveInput } from './PrimitiveInput';
+import { ListEditor } from './ListEditor';
+import type { EditableType } from './propertyCodec';
 
 export function InspectorForm({ state, controller, catalog }: { state: InspectorState; controller: InspectorController; catalog: CatalogState }) {
   const draft = state.draft;
@@ -38,6 +40,7 @@ export function InspectorForm({ state, controller, catalog }: { state: Inspector
       const name = row.key || `new property ${Number(row.id) + 1}`;
       const native = row.originalKey === null ? undefined : draft.original.properties[row.originalKey];
       const display = propertyDisplay(native);
+      const types: EditableType[] = row.type === 'List' && (row.list?.entries.length ?? 0) > 1 ? ['List'] : [...primitiveTypes, 'List'];
       return <fieldset className="draft-property" key={row.id} data-testid={`draft-property-${row.id}`} disabled={disabled}>
         <legend>{name}{row.removed ? ' · marked for removal' : ''}</legend>
         {!row.removed && <>
@@ -45,13 +48,10 @@ export function InspectorForm({ state, controller, catalog }: { state: Inspector
           {row.type === 'Unsupported' ? <><span className="property-type">{display.type} · Read only (preserved)</span><p className="native-property">{display.text}</p></>
             : <>
               <Combobox label={`Type for ${name}`} isMulti={false} isSearchable={false} isFluid size="small" isDisabled={disabled}
-                options={primitiveTypes.map((type) => ({ value: type, label: type }))} value={{ value: row.type, label: row.type }}
-                onChange={(option) => { if (option) controller.property(row.id, { type: option.value, ...(option.value === 'Boolean' && row.type !== 'Boolean' ? { text: 'false' } : {}) }); }} />
-              {row.type === 'Boolean' ? <Checkbox label={`Value for ${name}`} isChecked={row.text === 'true'} isDisabled={disabled} onChange={(event) => controller.property(row.id, { text: String(event.target.checked) })} />
-                : <TextInput label={`Value for ${name}`} value={row.text} isFluid size="small" isDisabled={disabled} errorText={errors.properties.get(row.id)?.value}
-                  onChange={(event) => controller.property(row.id, { text: event.target.value })}
-                  htmlAttributes={{ spellCheck: false, autoComplete: 'off', inputMode: row.type === 'String' ? 'text' : 'decimal' }}
-                  helpText={row.type === 'Integer' ? 'Signed 64-bit integer; entered exactly.' : row.type === 'Float' ? 'Finite double-precision number.' : undefined} />}
+                options={types.map((type) => ({ value: type, label: type }))} value={{ value: row.type, label: row.type }}
+                onChange={(option) => { if (option) controller.propertyType(row.id, option.value); }} />
+              {row.type === 'List' && row.list ? <ListEditor name={name} list={row.list} errors={errors.properties.get(row.id)} disabled={disabled} onChange={(list) => controller.property(row.id, { list })} />
+                : row.type !== 'List' && <PrimitiveInput type={row.type} text={row.text} label={`Value for ${name}`} error={errors.properties.get(row.id)?.value} disabled={disabled} onChange={(text) => controller.property(row.id, { text })} />}
             </>}
         </>}
         <OutlinedButton size="small" isDisabled={disabled} onClick={() => row.originalKey === null ? controller.update((current) => ({ ...current, rows: current.rows.filter((item) => item.id !== row.id) })) : controller.property(row.id, { removed: !row.removed })}>{row.removed ? `Restore ${name}` : `Remove ${name}`}</OutlinedButton>

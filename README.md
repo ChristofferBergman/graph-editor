@@ -40,7 +40,7 @@ See [Vite’s Pages guide](https://vite.dev/guide/static-deploy.html#github-page
 - Explore neighbors and reveal all relationships between visible nodes. Expansion has explicit limits and paging; **Show all relationships** loads every matching visible edge.
 - Move nodes through a live force layout. Manually dragged nodes stay pinned until **Unpin**. Pan, zoom and Fit remain available.
 - Create nodes and outgoing relationships by context menu or edge drag. Completed gestures save immediately.
-- Edit labels, a selected relationship’s type and primitive properties in the inspector. **Save** commits a draft; **Cancel** discards it. Unsaved drafts are protected during navigation.
+- Edit labels, a selected relationship’s type, primitive properties and homogeneous primitive lists in the inspector. Lists have an explicit element type and add/remove/reorder controls. **Save** commits a draft; **Cancel** discards it. Unsaved drafts are protected during navigation.
 - **Dismiss** only hides data. **Delete** confirms a database deletion; deleting a node detaches its relationships and preserves neighboring nodes.
 - Configure label colors, captions and priority. Preferences restore per connection/resolved database without changing graph data.
 
@@ -70,9 +70,9 @@ Browser checks use Google Chrome at normal and Retina pixel densities. If Chrome
 
 ## Current limits and verification
 
-- Primitive editors cover strings, booleans, exact signed 64-bit integers and finite floats. Lists, temporal/spatial values, bytes and other unsupported native values remain read only and preserved, or may be explicitly removed. Later milestones add their editors.
+- Editors cover strings, booleans, exact signed 64-bit integers, finite floats and homogeneous lists of those types, including empty lists. Temporal/spatial values and their lists, bytes and other unsupported native values remain read only and preserved, or may be explicitly removed. Later milestones add their editors.
 - No table/raw results, multiple workspaces, database undo, batch staging or automatic retry of uncertain writes. Verify uncertain commits through reads before repeating a write.
 - The minimum server policy is a Cypher 25 runtime gate, not a promise that every Neo4j version, browser or network setup has been tested. The recorded live target is Aura Free / 2026.10; self-managed support is implemented, with no separate live result recorded for this release.
 - The existing Vite large-bundle advisory remains. Performance tuning and advanced property editors follow the initial release.
 
-The user completed the live release checks in the [roadmap](documents/ROADMAP.md). See [milestone 8 verification](documents/verification/milestone-8.md) for the environment matrix, automated evidence and first-hosted-deployment status. Earlier milestone records preserve their original test runs; the release record supersedes their outstanding user acceptance notes. [Product vision](documents/PRODUCT_VISION.md) · [Architecture](documents/ARCHITECTURE.md).
+The user completed the initial-release live checks in the [roadmap](documents/ROADMAP.md). See [milestone 8 verification](documents/verification/milestone-8.md) for the environment matrix, automated evidence and first-hosted-deployment status. Earlier milestone records preserve their original test runs; the release record supersedes their initial-release user acceptance notes. The new list editor's live checks are tracked separately in [milestone 9 verification](documents/verification/milestone-9.md). [Product vision](documents/PRODUCT_VISION.md) · [Architecture](documents/ARCHITECTURE.md).

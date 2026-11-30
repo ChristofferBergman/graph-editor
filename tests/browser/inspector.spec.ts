@@ -240,3 +240,79 @@ test('a failed quick rename shows its error in the dialog and retains the entere
   expect(await page.evaluate(() => ({ old: window.__editTest.edges.has('r'), commits: window.__editTest.commits }))).toEqual({ old: true, commits: 0 });
   await dialog.getByRole('button', { name: 'Cancel rename', exact: true }).click();
 });
+
+async function addList(page: Page, key: string, type: string, values: string[]) {
+  const inspector = panel(page);
+  await inspector.getByRole('button', { name: 'Add property', exact: true }).click();
+  await inspector.getByLabel(/Key for property/).last().fill(key);
+  await chooseType(page, key, 'List');
+  await inspector.getByRole('combobox', { name: `Element type for ${key}`, exact: true }).click();
+  await page.getByRole('option', { name: type, exact: true }).click();
+  if (!values.length) await inspector.getByRole('button', { name: `Remove entry 1 from ${key}`, exact: true }).click();
+  for (const [i, value] of values.entries()) {
+    if (i) await inspector.getByRole('button', { name: `Add entry to ${key}`, exact: true }).click();
+    const label = `Entry ${i + 1} for ${key}`;
+    if (type === 'Boolean') await inspector.getByRole('checkbox', { name: label, exact: true }).setChecked(value === 'true');
+    else await inspector.getByLabel(label, { exact: true }).fill(value);
+  }
+}
+
+for (const kind of ['node', 'relationship'] as const) test(`primitive lists on a ${kind} survive Save and a query reload; a scalar edit sends no lists`, async ({ page }) => {
+  await setup(page);
+  if (kind === 'node') await editNode(page);
+  else { await selectRelationship(page); await panel(page).getByRole('button', { name: 'Edit', exact: true }).click(); }
+  await addList(page, 'strings', 'String', ['', 'null', '[1, 2]']);
+  await addList(page, 'flags', 'Boolean', ['true', 'false']);
+  await addList(page, 'integers', 'Integer', ['-9223372036854775808', '9223372036854775807']);
+  await addList(page, 'floats', 'Float', ['1', '0', '1.25']);
+  await addList(page, 'empty', 'Integer', []);
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await page.screenshot({ path: test.info().outputPath(`${kind}-list-draft.png`) });
+  await panel(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel(page).getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate((kind) => {
+    const entity = kind === 'node' ? window.__editTest.nodes.get('a')! : window.__editTest.edges.get('r')!;
+    const p = entity.properties;
+    return { strings: p.strings, flags: p.flags, integers: p.integers.map(String), integerTypes: p.integers.map((v: unknown) => typeof v), floats: p.floats, floatTypes: p.floats.map((v: unknown) => typeof v), empty: p.empty };
+  }, kind)).toEqual({ strings: ['', 'null', '[1, 2]'], flags: [true, false], integers: ['-9223372036854775808', '9223372036854775807'], integerTypes: ['object', 'object'], floats: [1, 0, 1.25], floatTypes: ['number', 'number', 'number'], empty: [] });
+  await run(page);
+  if (kind === 'node') await editNode(page);
+  else { await selectRelationship(page); await panel(page).getByRole('button', { name: 'Edit', exact: true }).click(); }
+  await expect(panel(page).getByLabel('Entry 1 for integers', { exact: true })).toHaveValue('-9223372036854775808');
+  await expect(panel(page).getByRole('combobox', { name: 'Element type for floats', exact: true })).toContainText('Float');
+  await expect(panel(page).getByRole('list', { name: 'Entries for empty', exact: true }).getByRole('listitem')).toHaveCount(0);
+  await panel(page).getByRole('combobox', { name: 'Element type for empty', exact: true }).click();
+  await page.getByRole('option', { name: 'Integer', exact: true }).click();
+  await expect(panel(page).getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await panel(page).getByLabel('Value for name', { exact: true }).fill('Only a scalar');
+  await panel(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel(page).getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.calls.at(-1)?.parameters.patch)).toEqual({ name: 'Only a scalar' });
+});
+
+test('list validation is visible and focused; reordering, removal and Cancel keep the draft local', async ({ page }) => {
+  await setup(page); await editNode(page);
+  const inspector = panel(page);
+  await inspector.getByRole('button', { name: 'Add entry to list', exact: true }).click();
+  const second = inspector.getByLabel('Entry 2 for list', { exact: true });
+  await expect(second).toBeFocused(); await second.fill('not an integer');
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(second).toBeFocused(); await expect(second).toBeInViewport();
+  await expect(inspector.getByText('Enter a whole signed 64-bit integer.', { exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
+  await page.screenshot({ path: test.info().outputPath('list-validation.png') });
+  await second.fill('-9223372036854775808');
+  await inspector.getByRole('button', { name: 'Move entry 2 up in list', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(inspector.getByLabel('Entry 1 for list', { exact: true })).toHaveValue('-9223372036854775808');
+  await inspector.getByRole('button', { name: 'Move entry 1 down in list', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Remove entry 1 from list', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.nodes.get('a')!.properties.list.map(String))).toEqual(['-9223372036854775808']);
+  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Remove entry 1 from list', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(1);
+  expect(await page.evaluate(() => window.__editTest.nodes.get('a')!.properties.list.length)).toBe(1);
+});

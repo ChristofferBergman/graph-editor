@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
 import { entityFixture } from '../../tests/entityFixtures';
-import { fixtureConnection } from '../../tests/queryFixtures';
+import { fixtureConnection, node } from '../../tests/queryFixtures';
 import { ConnectionService } from '../neo4j/ConnectionService';
 import { QueryWorkspace } from './QueryWorkspace';
+import neo4j from 'neo4j-driver';
+import { makeListDraft } from '../features/inspector/propertyCodec';
 
 async function setup() {
   const db = entityFixture(), service = new ConnectionService(() => db.driver);
@@ -106,4 +108,57 @@ it('quick rename retains rejected input and blocks repeated requests with an unc
   expect(db.edges.has('r')).toBe(true); db.controls.failure = 'unknown';
   await inspector.saveType('UncertainType'); await inspector.saveType('UncertainType');
   expect(db.commits).toBe(1); expect(inspector.getSnapshot().phase).toBe('unresolved');
+});
+
+it.each(['node', 'relationship'] as const)('saves all primitive lists on a %s and retains their native types on reread', async (kind) => {
+  const { db, inspector, queries, scope } = await setup(); inspector.cancel();
+  const elementId = kind === 'node' ? 'a' : 'r';
+  queries.select({ kind, elementId }); inspector.begin();
+  const lists = { strings: ['', 'quoted " text'], booleans: [true, false], integers: [neo4j.int('-9223372036854775808'), neo4j.int('9223372036854775807')], floats: [1, 0, -0, 1.5], empty: [] };
+  inspector.update((draft) => ({ ...draft, rows: [...draft.rows, ...Object.entries(lists).map(([key, values], i) => ({
+    id: `added:${i}`, originalKey: null, key, type: 'List' as const, text: '', list: makeListDraft(values), removed: false,
+  }))] }));
+  expect(await inspector.save()).toBe(true);
+  expect(db.calls[1]?.parameters.patch).toEqual(lists);
+  await queries.run(scope, 'MATCH (n) RETURN n', '{}', { nodes: 100, relationships: 100 });
+  queries.select({ kind, elementId }); inspector.begin();
+  const draft = inspector.getSnapshot().draft!;
+  expect(draft.rows.find((row) => row.key === 'integers')?.list?.entries.map((entry) => entry.text)).toEqual(['-9223372036854775808', '9223372036854775807']);
+  expect(draft.rows.find((row) => row.key === 'floats')?.list?.elementType).toBe('Float');
+  expect(draft.rows.find((row) => row.key === 'empty')?.list?.entries).toEqual([]);
+  const originalList = (kind === 'node' ? db.nodes.get(elementId) : db.edges.get(elementId))!.properties.integers;
+  const name = draft.rows.find((row) => row.key === 'name')!;
+  inspector.property(name.id, { text: 'Scalar only' }); expect(await inspector.save()).toBe(true);
+  expect(db.calls[3]?.parameters.patch).toEqual({ name: 'Scalar only' });
+  expect((kind === 'node' ? db.nodes.get(elementId) : db.edges.get(elementId))!.properties.integers).toBe(originalList);
+});
+
+it('keeps invalid and failed list edits local, protects navigation, and detects list conflicts', async () => {
+  const { db, inspector, queries } = await setup();
+  const row = inspector.getSnapshot().draft!.rows.find((row) => row.key === 'list')!;
+  inspector.property(row.id, { list: { ...row.list!, entries: [{ id: '0', text: 'oops' }] } });
+  expect(await inspector.save()).toBe(false); expect(db.calls).toHaveLength(0);
+  expect(inspector.getSnapshot().message).toContain('Entry 1');
+  queries.select({ kind: 'node', elementId: 'b' }); expect(inspector.getSnapshot().navigation).toBe('change selection');
+  await inspector.resolveNavigation('cancel');
+  inspector.property(row.id, { list: makeListDraft([neo4j.int('-9223372036854775808')]) });
+  db.controls.failure = 'constraint'; expect(await inspector.save()).toBe(false);
+  expect(db.nodes.get('a')!.properties.list.map(String)).toEqual(['9223372036854775807']);
+  expect(inspector.getSnapshot().draft!.rows.find((r) => r.id === row.id)?.list?.entries[0]?.text).toBe('-9223372036854775808');
+  db.controls.failure = null;
+  db.controls.beforeRead = () => { const previous = db.nodes.get('a')!; db.nodes.set('a', node('a', previous.labels, { ...previous.properties, list: [neo4j.int(42)] })); };
+  expect(await inspector.save()).toBe(false); expect(inspector.getSnapshot().message).toContain('changed in the database');
+  expect(db.commits).toBe(0); expect(db.nodes.get('a')!.properties.list.map(String)).toEqual(['42']);
+});
+
+it('wraps a scalar without losing text and prevents multi-entry lists from being truncated by a scalar type change', async () => {
+  const { inspector } = await setup();
+  const row = inspector.getSnapshot().draft!.rows.find((row) => row.key === 'name')!;
+  inspector.propertyType(row.id, 'List');
+  let current = inspector.getSnapshot().draft!.rows.find((r) => r.id === row.id)!;
+  expect(current.list?.entries).toEqual([{ id: '0', text: 'Alice' }]);
+  inspector.property(row.id, { list: makeListDraft(['Alice', 'Bob']) }); inspector.propertyType(row.id, 'String');
+  current = inspector.getSnapshot().draft!.rows.find((r) => r.id === row.id)!; expect(current.type).toBe('List');
+  inspector.property(row.id, { list: makeListDraft(['Bob']) }); inspector.propertyType(row.id, 'String');
+  expect(inspector.getSnapshot().draft!.rows.find((r) => r.id === row.id)?.text).toBe('Bob');
 });
