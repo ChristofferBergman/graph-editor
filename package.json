@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:browser": "playwright test",
+    "test:pages": "playwright test --config playwright.pages.config.ts",
     "build": "npm run typecheck && vite build",
     "build:browser-tests": "npm run typecheck && vite build --mode browser-test",
     "preview": "vite preview --host 127.0.0.1"

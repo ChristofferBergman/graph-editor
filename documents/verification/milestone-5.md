@@ -1,5 +1,7 @@
 # Milestone 5 verification
 
+> Release update (2026-11-30): this file records the original implementation run. The user subsequently completed initial-release acceptance against Aura Free / Neo4j 2026.10. See [milestone 8](milestone-8.md) for current live/automated evidence, support limits and hosted-deployment status; the pending checklists below are historical.
+
 Date: 2026-11-27. Existing pinned React 19.3.1, Needle React 5.7.0 / base 5.4.3, NVL 2.1.0 and Neo4j driver 6.3.2 retained. Installed peer metadata/public declarations and the official transaction/CREATE documentation were rechecked. This increment implements immediate visual node/relationship creation. Live database acceptance remains pending.
 
 ## Automated checks

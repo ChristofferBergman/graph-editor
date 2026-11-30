@@ -1,5 +1,7 @@
 # Milestone 3 verification
 
+> Release update (2026-11-30): this file records the original implementation run. The user subsequently completed initial-release acceptance against Aura Free / Neo4j 2026.10. See [milestone 8](milestone-8.md) for current live/automated evidence, support limits and hosted-deployment status; the pending checklists below are historical.
+
 Date: 2026-11-26. Node 24.22.1 / npm 11.19.1; Google Chrome on macOS at pixel ratios 1 and 2. Existing dependency pins were retained. This increment implements the custom query workflow and graph results. Milestone completion awaits the live checks below.
 
 ## Checks and evidence

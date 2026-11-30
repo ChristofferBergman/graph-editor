@@ -12,6 +12,8 @@ The initial audience is a technical user working directly with a database they c
 
 The application is a static frontend written in React and TypeScript, using Needle and NVL. It connects directly from the user's browser to Neo4j. There is no application backend and no APOC dependency.
 
+Support automatic static deployment through GitHub Pages when `main` is pushed, with build/test checks before publication and Vite asset paths matching the configured Pages URL. Neo4j credentials are entered at runtime, never included in the deployment. Local development and other static hosts remain supported.
+
 The interface has a connection/status area, one Cypher editor, a database metadata sidebar on the left, one central NVL graph, and an inspector/style panel on the right. Use Needle's components, spacing, typography, focus states, and tokens. Favor a clear desktop experience with resizable or collapsible panels where practical.
 
 Only graph query results are visualized. Status messages, errors, and the selected entity's property editor remain available. There are no table/raw result modes, stacked result cards, or workspace tabs.

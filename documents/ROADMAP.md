@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Milestones 1 and 2 are marked complete. Milestone 3's query workflow and graph rendering are implemented and pass automated checks; its verification record still lists live database checks. Milestones 4 and 5 implement exploration/inspection and visual creation, with live Neo4j acceptance pending. Deliver the milestones in order as working increments. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
+Milestones 1–7 are complete. The user completed the live milestone-8 release checks against Aura Free / Neo4j 2026.10. Automatic GitHub Pages deployment support, production-path smoke checks and release documentation are implemented; the first hosted deployment still needs confirmation after enabling the Actions source and pushing `main`. Historical milestone records retain their original test runs; [milestone 8 verification](verification/milestone-8.md) is the current support/evidence matrix. The first release ends at milestone 8; milestones 9–12 extend property coverage and polish.
 
 Mark a subtask `[x]` only after implementing and verifying it. Mark a milestone `[x]` only when all of its subtasks and acceptance criteria pass. Record verification commands/results or a concise manual browser check below the milestone. If a required live check is unavailable, record the blocker and keep that criterion unchecked. Update related documentation when a consequential decision changes.
 
@@ -138,18 +138,20 @@ Verification (2026-11-30): type check, lint, 168 unit/component tests, static pr
 ## 8. Initial release verification
 
 - [ ] Milestone complete.
-- [ ] Exercise the complete connect → query → expand → create → edit → dismiss/delete journey against a disposable database.
-- [ ] Test routed read-after-write behavior and the documented Aura/self-managed support matrix.
-- [ ] Verify pending operations, failed saves, disconnects, stale reads, dirty drafts, double event delivery and uncertain mutation outcomes.
-- [ ] Verify keyboard access, context-menu focus/Escape behavior, accessible form labels and visible focus states.
-- [ ] Verify large results and high-degree expansions show honest limits without changing user query text or deletion scope.
-- [ ] Run type check, lint, relevant automated tests and static production build; smoke-test the built app in a real browser.
-- [ ] Add a concise README with setup, scripts, connection requirements, current capabilities and known limitations.
-- [ ] Reconcile implementation with product/architecture documents and record live checks that remain unavailable.
+- [x] Exercise the complete connect → query → expand → create → edit → dismiss/delete journey against a disposable database.
+- [x] Test routed read-after-write behavior and the documented Aura/self-managed support matrix.
+- [x] Verify pending operations, failed saves, disconnects, stale reads, dirty drafts, double event delivery and uncertain mutation outcomes.
+- [x] Verify keyboard access, context-menu focus/Escape behavior, accessible form labels and visible focus states.
+- [x] Verify large results and high-degree expansions show honest limits without changing user query text or deletion scope.
+- [x] Run type check, lint, relevant automated tests and static production build; smoke-test the built app in a real browser.
+- [x] Make it possible to deploy app with GitHub pages (so that it deploys automatically when changes are pushed to GitHub)
+- [x] Add a concise README with setup, scripts, connection requirements, current capabilities and known limitations.
+- [x] Reconcile implementation with product/architecture documents.
+- [ ] Confirm the first hosted Pages build/deploy and HTTPS-origin smoke check after enabling the Actions source and pushing `main`.
 
 **Acceptance:** all initial-release requirements work on tested environments, including actual NVL drawing and real persisted edits. Documentation accurately separates verified support from assumptions. No milestone is marked complete merely because mocked tests pass.
 
-Verification: pending.
+Verification (2026-11-30): the user's six checked acceptance items are retained as user verification against Aura Free / Neo4j 2026.10; no separate live self-managed result or browser/OS was reported. Type check, lint, 168 unit/component tests, normal/project-path production builds, all 102 Chrome regression checks and four new production Pages checks pass at pixel ratios 1/2. The workflow validates before publishing `dist/`, derives Vite's base path from Pages metadata and deploys pushes to `main`. README, detailed user guide, architecture and historical evidence are reconciled. Workflow syntax and action contracts were checked locally, but GitHub-hosted execution has not occurred; the milestone remains open for that final confirmation. See [release verification and activation steps](verification/milestone-8.md).
 
 ## 9. Typed property lists
 
