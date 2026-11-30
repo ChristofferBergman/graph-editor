@@ -26,7 +26,15 @@ async function point(page: Page, id: string) {
   if (!n || !box) throw new Error('Missing node');
   return { x: box.x + n.clientPosition.x, y: box.y + n.clientPosition.y };
 }
-async function select(page: Page, id: string) { const p = await point(page, id); await page.mouse.click(p.x, p.y); }
+async function select(page: Page, id: string) {
+  // Discard-and-run closes the dirty dialog before the replacement query and
+  // its new NVL instance are ready. Sample coordinates only from that instance.
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const p = await point(page, id); await page.mouse.click(p.x, p.y);
+}
 async function editNode(page: Page) { await select(page, 'a'); await panel(page).getByRole('button', { name: 'Edit', exact: true }).click(); }
 async function selectRelationship(page: Page, context = false) {
   const a = await point(page, 'a'), b = await point(page, 'b');
@@ -110,6 +118,7 @@ test('dirty navigation offers Cancel, Discard and Save, including connection cha
   await expect(page.getByRole('dialog')).toContainText('Unsaved inspector changes');
   await page.getByRole('button', { name: 'Cancel action', exact: true }).click();
   await expect(panel(page).getByLabel('Value for name', { exact: true })).toHaveValue('Draft');
+  await page.evaluate(() => { window.__editTest.controls.queryDelay = 250; });
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

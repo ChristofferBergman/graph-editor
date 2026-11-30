@@ -22,7 +22,7 @@ export function entityFixture() {
   ]);
   const calls: { text: string; parameters: QueryParameters }[] = [];
   let commits = 0, rollbacks = 0, serial = 0;
-  const controls = { failure: null as 'constraint' | 'authorization' | 'unknown' | null, delay: 0, beforeRead: () => {} };
+  const controls = { failure: null as 'constraint' | 'authorization' | 'unknown' | null, delay: 0, queryDelay: 0, beforeRead: () => {} };
   function read(text: string, parameters: QueryParameters, ns = nodes, rs = edges) {
     const id = String(parameters.id);
     if (text === statements.readNode) return ns.has(id) ? [row(ns.get(id))] : [];
@@ -34,7 +34,10 @@ export function entityFixture() {
       if (call.text.includes('CALL db.labels()')) { for (const name of new Set(['Person', 'People', 'OtherPerson', ...[...nodes.values()].flatMap((n) => n.labels)])) consume(new neo4j.Record(['label'], [name])); }
       else if (call.text.includes('CALL db.relationshipTypes()')) { for (const name of new Set(['KNOWS', 'Knows', ...[...edges.values()].map((r) => r.type)])) consume(new neo4j.Record(['relationshipType'], [name])); }
       else if (call.text === statements.readNode || call.text === statements.readRelationship) for (const record of read(call.text, call.parameters)) consume(record);
-      else consume(row([...nodes.values()].filter((n) => n.elementId !== 'hidden'), [...edges.values()].filter((r) => r.elementId !== 'hidden-edge')));
+      else {
+        if (controls.queryDelay) await new Promise((resolve) => setTimeout(resolve, controls.queryDelay));
+        consume(row([...nodes.values()].filter((n) => n.elementId !== 'hidden'), [...edges.values()].filter((r) => r.elementId !== 'hidden-edge')));
+      }
       return summary();
     }),
     async mutate(_database, work) {

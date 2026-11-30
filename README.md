@@ -16,10 +16,12 @@ Open the printed URL and choose **Connect**. Enter the Bolt URL, username/passwo
 ## Automatic GitHub Pages deployment
 
 1. In the repository’s **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
-2. Commit and push these files to `main`. The [deployment workflow](.github/workflows/deploy-pages.yml) checks types, lint, unit/component tests, browser journeys and the production Pages build, then publishes `dist/`.
+2. Commit and push these files to `main`. The [deployment workflow](.github/workflows/deploy-pages.yml) runs a build/Pages check job alongside separate normal/Retina browser jobs. Deployment waits for every job to pass before publishing `dist/`.
 3. Open the deployment URL shown by the workflow’s **github-pages** environment. For this repository, the default project URL after a successful deployment is [christofferbergman.github.io/graph-editor/](https://christofferbergman.github.io/graph-editor/).
 
 Every subsequent push to `main` redeploys after the checks pass. You can also run **Verify and deploy to GitHub Pages** manually from **Actions**, selecting `main`. A failed build leaves the previous published site in place. No Neo4j credentials, personal access token or `gh-pages` branch are needed.
+
+All browser coverage is retained while the two resolutions run on separate runners. The Pages checks reuse the exact production build, and npm prefers cached packages. Failed jobs upload HTML reports, screenshots and traces as `browser-diagnostics-*` or `pages-smoke-diagnostics` artifacts, retained for seven days.
 
 Vite reads `GRAPH_EDITOR_BASE_PATH`; the workflow sets it from GitHub Pages metadata, supporting project paths, account sites and configured custom domains. Local builds default to `/`. To inspect a project-path build yourself:
 
@@ -28,7 +30,7 @@ GRAPH_EDITOR_BASE_PATH=/graph-editor/ npm run build
 GRAPH_EDITOR_BASE_PATH=/graph-editor/ npm run preview
 ```
 
-Open `http://127.0.0.1:4173/graph-editor/`. Rebuild with plain `npm run build` to return to the root path. The configuration and production path were tested locally; the first GitHub-hosted run happens after you enable Pages and push.
+Open `http://127.0.0.1:4173/graph-editor/`. Rebuild with plain `npm run build` to return to the root path. A first hosted run found a browser-test synchronization race, fixed locally; the first successful hosted deployment still needs confirmation. See the [release record](documents/verification/milestone-8.md#workflow-failure-and-runtime-follow-up-2026-11-30).
 
 See [Vite’s Pages guide](https://vite.dev/guide/static-deploy.html#github-pages) and [GitHub’s custom workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 

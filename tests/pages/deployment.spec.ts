@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-test('loads the production editor, reloads, and opens its connection dialog under the Pages path', async ({ page }) => {
+test('loads the production editor, reloads, and opens its connection dialog under the Pages path', async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error('Missing deployment base URL');
+  const basePath = new URL(baseURL).pathname;
   const errors: string[] = [];
   const paths: string[] = [];
   const workers = new Set<string>();
@@ -35,22 +37,23 @@ test('loads the production editor, reloads, and opens its connection dialog unde
     expect(response.headers()['content-type']).toMatch(/javascript/);
   }
   expect(paths.length).toBeGreaterThan(3);
-  expect(paths.every((path) => path.startsWith('/graph-editor/'))).toBe(true);
+  expect(paths.every((path) => path.startsWith(basePath))).toBe(true);
   expect(errors).toEqual([]);
   await page.screenshot({ path: test.info().outputPath('pages-editor.png') });
 });
 
-test('loads the lazy gesture demo and returns to the editor without leaving the project path', async ({ page }) => {
+test('loads the lazy gesture demo and returns to the editor without leaving the project path', async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error('Missing deployment base URL');
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
   await page.goto('./');
   await page.getByRole('link', { name: 'Gesture demo', exact: true }).click();
-  await expect(page).toHaveURL(/\/graph-editor\/\?demo$/);
+  await expect(page).toHaveURL(new URL('?demo', baseURL).href);
   await expect(page.getByText('Local demo · no database connected', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fit graph', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Return to editor', exact: true }).click();
-  await expect(page).toHaveURL(/\/graph-editor\/$/);
+  await expect(page).toHaveURL(baseURL);
   await expect(page.getByLabel('Cypher query')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
