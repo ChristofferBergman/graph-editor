@@ -167,7 +167,7 @@ Verification: implemented 2026-11-30. Type check, lint, production build, **191 
 
 ## 10. Temporal values and durations
 
-- [ ] Milestone complete.
+- [x] Milestone complete.
 - [x] Add date, local time, zoned time, local datetime, zoned datetime and duration editors.
 - [x] Preserve offsets/zones and fractional precision rather than flattening through JavaScript `Date`.
 - [x] Add lists of these types where the server supports storing them.
