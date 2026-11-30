@@ -43,7 +43,7 @@ If canonical identifiers were received, **Check saved entities** reads only thos
 
 ## Live-force placement follow-up (2026-11-27)
 
-The user requested live physical interaction rather than settlement anchors. Creation coordinates now seed the new node once; they do not permanently pin it or hold its final position. Dragged nodes affect neighbors and are released at mouse-up. Drawing previews temporarily pause force movement, then cleanup resumes it on drop/cancel. This supersedes the original milestone’s fixed-position/anchoring checks above; placement remains verified at the initial seed and later force movement is expected. The full 86-check browser suite and targeted normal/Retina initial-placement checks pass, along with 140 unit/component tests, type check, lint and build. See [live-force evidence](milestone-4.md#live-force-layout-follow-up-2026-11-27). Creation transaction semantics and pending live database acceptance are unchanged.
+The user requested live physical interaction rather than settlement anchors. Creation coordinates now seed the new node once; they do not permanently pin it or hold its final position. The initial 2026-11-27 policy released dragged nodes at mouse-up; the [2026-11-30 correction](milestone-4.md#manual-pins-and-unpin-2026-11-30) retains manual drag pins until Unpin. Drawing previews temporarily pause force movement, then cleanup resumes it on drop/cancel while retaining manual pins. This supersedes the original milestone’s fixed-position/anchoring checks above; placement remains verified at the initial seed and later force movement is expected for untouched nodes. The full 86-check browser suite and targeted normal/Retina initial-placement checks passed the 2026-11-27 policy, along with 140 unit/component tests, type check, lint and build. See [live-force evidence](milestone-4.md#live-force-layout-follow-up-2026-11-27). Creation transaction semantics and pending live database acceptance are unchanged.
 
 ## Drawing hover cue (2026-11-27)
 
@@ -79,7 +79,7 @@ MATCH (n) WHERE elementId(n) IN $seedIds RETURN n
    RETURN n
    ```
 
-   A displayed node confirms those predicates; no graph/empty success means they did not match. Repeat initial placement after pan/zoom, move a created node, then create another. Nodes must be released to live forces afterward; subsequent renders must not snap them back to an old seed coordinate.
+   A displayed node confirms those predicates; no graph/empty success means they did not match. Repeat initial placement after pan/zoom, move a created node, then create another. The manually moved node must remain pinned at its release position, while untouched nodes remain free. Use Unpin to release it; subsequent renders must not snap it back to an old seed coordinate.
 
 2. Restore the seed graph. Drag from Alice's edge to Bob, record the new relationship elementId, and verify the exact endpoints, type, direction and empty properties with a read:
 

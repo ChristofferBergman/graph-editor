@@ -79,6 +79,29 @@ test('inspects exact native values and expands by double click and lets connecte
   await page.screenshot({ path: test.info().outputPath('expanded-graph.png') });
 });
 
+test('preserves a manual pin through relationship reveal and neighbor expansion', async ({ page }) => {
+  await connect(page); await run(page);
+  const start = await point(page, 'a');
+  await page.mouse.move(start.x, start.y); await page.mouse.down();
+  await page.mouse.move(start.x - 45, start.y - 35, { steps: 10 }); await page.mouse.up();
+  const pinned = await page.evaluate(() => window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:a'));
+  expect(pinned?.pinned).toBe(true);
+  const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  for (const action of ['Show all relationships', 'Expand']) {
+    await nodeMenu(page, 'a');
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+    await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+    const nodes = await page.evaluate(() => window.__Nvl_dumpNodes('workspace'));
+    const after = nodes.find((node) => node.id === 'node:a');
+    expect(nodes.filter((node) => node.pinned).map((node) => node.id)).toEqual(['node:a']);
+    expect(after?.x).toBeCloseTo(pinned?.x ?? NaN, 4);
+    expect(after?.y).toBeCloseTo(pinned?.y ?? NaN, 4);
+    expect(await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(scale, 6);
+  }
+  expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBeGreaterThan(3);
+});
+
 test('targets context actions, reveals visible-endpoint edges in both scopes and dismisses without writes', async ({ page }) => {
   await connect(page); await run(page);
   await nodeMenu(page, 'a');

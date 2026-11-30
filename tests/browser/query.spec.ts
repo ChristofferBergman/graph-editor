@@ -142,7 +142,7 @@ test('disconnect during a pending statement clears the graph and never applies t
   expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(0);
 });
 
-test('dragging a node moves its neighbors through live forces and releases the dragged node back into the simulation', async ({ page }) => {
+test('dragging pins only the moved node; Unpin is available for every node and releases the chosen node', async ({ page }) => {
   await run(page, 'MATCH (n) RETURN n');
   const canvas = page.getByTestId('workspace-canvas');
   await expect(canvas).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
@@ -152,6 +152,7 @@ test('dragging a node moves its neighbors through live forces and releases the d
   if (!a || !b || !box) throw new Error('Missing graph positions');
   const calls = await page.evaluate(() => window.__queryTestCalls.length);
   const zoom = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  expect(before.every((node) => node.pinned !== true)).toBe(true);
   await page.mouse.move(box.x + a.clientPosition.x, box.y + a.clientPosition.y); await page.mouse.down();
   await page.mouse.move(box.x + a.clientPosition.x - 110, box.y + a.clientPosition.y - 50, { steps: 15 });
   await expect.poll(() => page.evaluate((b) => {
@@ -159,8 +160,32 @@ test('dragging a node moves its neighbors through live forces and releases the d
     return next ? Math.hypot((next.x ?? 0) - (b.x ?? 0), (next.y ?? 0) - (b.y ?? 0)) : 0;
   }, b)).toBeGreaterThan(10);
   await page.mouse.up();
-  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').every((node) => node.pinned !== true))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').filter((node) => node.pinned).map((node) => node.id))).toEqual(['node:a']);
+  const pinned = await page.evaluate(() => window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:a'));
+  if (!pinned) throw new Error('Missing pinned node');
   await expect(canvas).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  async function unpin(id: string) {
+    const node = await page.evaluate((id) => window.__Nvl_dumpNodes('workspace').find((node) => node.id === id), id);
+    if (!node) throw new Error('Missing menu target');
+    await page.mouse.click(box!.x + node.clientPosition.x, box!.y + node.clientPosition.y, { button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Unpin', exact: true })).toBeEnabled();
+    await page.screenshot({ path: test.info().outputPath(`unpin-${id.slice(5)}.png`) });
+    await page.getByRole('menuitem', { name: 'Unpin', exact: true }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
+  // Releasing a node that is already free must leave the other node pinned.
+  await unpin('node:b');
+  await expect(canvas).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  const stillPinned = await page.evaluate(() => window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:a'));
+  expect(stillPinned?.pinned).toBe(true);
+  expect(stillPinned?.x).toBeCloseTo(pinned.x ?? NaN, 4);
+  expect(stillPinned?.y).toBeCloseTo(pinned.y ?? NaN, 4);
+  await unpin('node:a');
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').every((node) => node.pinned !== true))).toBe(true);
+  await expect.poll(() => page.evaluate((pinned) => {
+    const next = window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:a');
+    return next ? Math.hypot((next.x ?? 0) - (pinned.x ?? 0), (next.y ?? 0) - (pinned.y ?? 0)) : 0;
+  }, pinned)).toBeGreaterThan(1);
   expect(await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(zoom, 6);
   expect(await page.evaluate(() => window.__queryTestCalls.length)).toBe(calls);
 });

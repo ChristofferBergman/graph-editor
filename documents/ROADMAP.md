@@ -62,6 +62,7 @@ Verification (2026-11-26): strict type check, lint, 57 unit/component tests, nor
 - [x] Make a label click return up to 25 nodes of that exact label.
 - [x] Implement entity selection and read-only labels/type, properties, endpoints and `elementId` in the inspector.
 - [x] Implement the specified canvas/node/relationship context menus, initially enabling exploration and dismissal actions.
+- [x] Keep manually dragged nodes pinned, preserve those pins during exploration/creation, and offer Unpin for every node.
 - [x] Add node Expand by menu and double-click, merging incoming/outgoing neighbors and edges.
 - [x] Implement both “Show all relationships” scopes using only visible IDs and `elementId` queries.
 - [x] Implement Dismiss for nodes and relationships, with no database writes.
@@ -75,6 +76,8 @@ Verification (2026-11-26): type check, lint, 80 unit/component tests, static pro
 Visible-relationship follow-up (2026-11-27): both Show all relationships scopes now load every matching edge between visible nodes in one action, bypassing the query page, extraction cap and exploration display budgets. Scope checks, deduplication, failed-read preservation and stale-response guards remain in effect. Expand retains its paging because it can introduce new nodes. Type check, lint, 139 unit/component tests, production build and 84 Chrome checks have passing results at pixel ratios 1/2 across full regression and targeted exploration runs. See [follow-up evidence](verification/milestone-4.md#complete-visible-relationship-reveal-follow-up-2026-11-27); live generated-read acceptance remains pending.
 
 Live-force follow-up (2026-11-27): remove settlement/creation pins and repeated position overrides. Dragging moves connected neighbors; release returns nodes to the simulation. Show all relationships and other topology changes reheat forces while preserving the camera. Drawing pauses forces only for its previews and resumes on completion/cancel. Node drop coordinates seed initial placement once. Type check, lint, 140 unit/component tests, production build and all 86 normal/Retina Chrome checks pass, plus targeted initial-seed verification. This supersedes earlier fixed world-position expectations; [evidence](verification/milestone-4.md#live-force-layout-follow-up-2026-11-27). Live database acceptance remains separate.
+
+Manual-pin correction (2026-11-30): the user clarified that dragging should leave that node sticky. Manual pins now survive selection, creation, exploration and drawing completion/cancellation while untouched nodes remain free. Every node menu offers Unpin, releasing only that target and preserving the camera. Type check, lint, 143 unit/component tests, production build, all 88 existing normal/Retina Chrome checks and two additional exploration checks pass. This supersedes the 2026-11-27 mouse-up release policy; see [verification](verification/milestone-4.md#manual-pins-and-unpin-2026-11-30).
 
 ## 5. Visual node and relationship creation
 

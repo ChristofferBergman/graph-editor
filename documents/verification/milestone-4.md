@@ -54,6 +54,16 @@ This policy deliberately supersedes earlier fixed-position assertions in the mil
 
 Public API reference: [NVL positioning, pinning and layout methods](https://neo4j.com/docs/api/nvl/current/classes/_neo4j_nvl_base.NVL.html). Installed 2.1.0 declarations and wrapper/interaction behavior were inspected; no internal methods are called.
 
+## Manual pins and Unpin (2026-11-30)
+
+The user clarified the force-layout policy: a manually dragged node should stay sticky. This supersedes the 2026-11-27 mouse-up release behavior above. Nodes that have only been queried, clicked, created or settled remain free. Dragged nodes stay at their release coordinates while unpinned neighbors respond to live forces. Every node menu now offers **Unpin**, even for an already free node; it releases only its target, closes the menu and resumes forces without fitting or recentering the camera.
+
+The adapter keeps the manual pin set in memory for the current graph view, prunes removed IDs and resets on query/connection replacement. Public `pinNode`, `unPinNode` and `setNodePositions(..., true)` restore manual pins after drawing completion/cancellation and preserve them during creation/exploration. Pin state never becomes a database property or browser-storage entry. Existing saved drop coordinates remain one-time seeds; they do not implicitly pin newly created nodes. The pinned dependency versions and original NVL example are unchanged.
+
+Type check, lint, **143 unit/component tests** and production build pass. Two new force-adapter cases cover preserving multiple manual pins while releasing free nodes after a preview, releasing only a selected target, reheating and preserving pan. Real normal/Retina Chrome checks cover neighbor movement during body drag, sticky release, stable coordinates through selection, Unpin on both a free and a pinned node, resumed movement, preserved zoom and no database requests from dragging/Unpin. Creation checks cover preserving a manual pin when another node is added, drawing cancellation and successful existing/parallel/self-loop drawing; untouched nodes remain free.
+
+The full **88-check Chrome regression suite** passes at pixel ratios 1 and 2. Two additional targeted normal/Retina checks also pass, preserving a dragged node's pin and exact world coordinates through both Show all relationships and Expand, while other nodes remain free and zoom stays unchanged. The [Unpin menu screenshot](milestone-4-unpin.png) was visually inspected. This is a view interaction change. Tests use the isolated simulated-driver fixture with real Needle/NVL under Strict Mode; no live database writes were needed or performed.
+
 ## Pending live acceptance
 
 No designated Neo4j test instance or credentials were supplied. Simulated-driver tests verify frontend behavior and operation contracts, but do not prove server parsing/planning, actual procedure permissions, dynamic-label matching, native Bolt value transport, or generated-query execution. Keep milestone 4 unchecked until these checks pass. Enter credentials only in the app's connection dialog.

@@ -9,11 +9,12 @@ import { pauseForce, resumeForce } from './forceLayout';
 import { useRelationshipDrawingHint } from './useRelationshipDrawingHint';
 
 /** Keep temporary NVL entities out of canonical state and all database commands. */
-export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreate, onTakeControl, onMove, onLayoutState }: {
+export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreate, onTakeControl, onMove, onLayoutState, pinnedIds }: {
   nvl: RefObject<NVL | null>; nodes: Node[]; relationships: Relationship[]; enabled: boolean;
   onCreate: (request: CreationRequest) => void; onTakeControl: () => void;
   onMove: (positions: ReadonlyMap<string, GraphPosition>) => void;
   onLayoutState: (state: 'moving' | 'paused') => void;
+  pinnedIds: RefObject<Set<string>>;
 }) {
   const gate = useRef(new DrawingGate());
   const active = useRef(false);
@@ -45,9 +46,9 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
       if (lifetime.current !== currentLifetime) return;
       instanceRef.current?.removeRelationshipsWithIds(previewEdges);
       instanceRef.current?.removeNodesWithIds(previewNodes);
-      if (instanceRef.current) { onLayoutState('moving'); resumeForce(instanceRef.current, instanceRef.current.getNodePositions().filter((node) => knownNodes.has(node.id))); }
+      if (instanceRef.current) { onLayoutState('moving'); resumeForce(instanceRef.current, instanceRef.current.getNodePositions().filter((node) => knownNodes.has(node.id)), pinnedIds.current); }
     });
-  }, [onLayoutState]);
+  }, [onLayoutState, pinnedIds]);
   const cancel = useCallback(() => {
     clearHover();
     gate.current.cancel(); active.current = false;
@@ -87,6 +88,8 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
       const started = moveStart.current; moveStart.current = null;
       if (!started) return;
       const known = new Set(canonical.current.nodes.map((node) => node.id));
+      // NVL emits onDragEnd only after an actual body drag, never for a click.
+      for (const node of dragged) if (known.has(node.id)) pinnedIds.current.add(node.id);
       const positions = nvl.current?.getNodePositions().filter((node) => {
         const before = started.get(node.id);
         return known.has(node.id) && before && node.x !== undefined && node.y !== undefined && (before.x !== node.x || before.y !== node.y);
@@ -97,7 +100,7 @@ export function useCreationDrawing({ nvl, nodes, relationships, enabled, onCreat
       if (instance) {
         onLayoutState('moving');
         const ids = new Set(dragged.map((node) => node.id));
-        resumeForce(instance, instance.getNodePositions().filter((node) => ids.has(node.id)));
+        resumeForce(instance, instance.getNodePositions().filter((node) => ids.has(node.id)), pinnedIds.current);
       }
     },
     onDrawStarted: allowed ? () => { clearHover(); gate.current.start(); active.current = true; onTakeControl(); if (nvl.current) pauseForce(nvl.current); onLayoutState('paused'); setGesture('drawing'); } : false,

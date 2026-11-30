@@ -33,7 +33,7 @@ Display caps limit retained entities and never rewrite your Cypher or stop resul
 
 Run is disabled while a query/endpoint refresh is pending. Statements are never retried automatically. A transport failure or disconnect can leave a write outcome uncertain; check the database before manually repeating it. If a late final summary confirms completion, the app reports the previous connection's result counts without restoring its graph into the new workspace.
 
-The graph uses a live force-directed layout: dragging a node influences its neighbors, and adding/removing nodes or relationships lets the graph reflow. Nodes are released back into the simulation after dragging. Pan, zoom, fit and selection remain available; force updates preserve your chosen camera. Native property values stay intact in memory. App-managed local/session storage excludes graph data, query parameters and credentials.
+The graph uses a live force-directed layout: dragging a node influences its neighbors, and adding/removing nodes or relationships lets unpinned nodes reflow. Manually moved nodes stay pinned where you release them. Right-click any node and choose **Unpin** to let it move with the forces again; the action is available even for nodes that are already free. Clicking a node or creating one does not pin it. Pins last for the current graph view and survive relationship drawing and exploration. Pan, zoom, fit and selection remain available; force updates preserve your chosen camera. Native property values stay intact in memory. App-managed local/session storage excludes graph data, query parameters and credentials.
 
 ## Catalog, exploration and inspection
 

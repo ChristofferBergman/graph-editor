@@ -38,10 +38,11 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
   const { nodes, relationships } = useMemo(() => visualizeGraph(workspace, workspace.selection), [workspace]);
   const topologyKey = useMemo(() => JSON.stringify([[...workspace.nodes.keys()], [...workspace.relationships.values()].map(({ elementId, startNodeElementId, endNodeElementId }) => [elementId, startNodeElementId, endNodeElementId])]), [workspace.nodes, workspace.relationships]);
   const positioned = useRef(new Set<string>());
+  const pinnedIds = useRef(new Set<string>());
   const topology = useRef('');
   const seedFrame = useRef<number | null>(null);
   const onLayoutState = useCallback((state: 'moving' | 'paused') => { stage.current?.setAttribute('data-layout-state', state); }, []);
-  const { ring: drawingHint, ...drawing } = useCreationDrawing({ nvl, nodes, relationships, enabled: connected && ready && !busy && !creationLocked, onCreate, onTakeControl: takeControl, onMove, onLayoutState });
+  const { ring: drawingHint, ...drawing } = useCreationDrawing({ nvl, nodes, relationships, enabled: connected && ready && !busy && !creationLocked, onCreate, onTakeControl: takeControl, onMove, onLayoutState, pinnedIds });
   // NVL's draw-handler constructor selects free layout. Restore d3 after the
   // child interaction effects, without restarting/reheating on ordinary renders.
   useEffect(() => {
@@ -51,6 +52,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
     if (topology.current !== topologyKey) { topology.current = topologyKey; onLayoutState('moving'); }
     const known = new Set(nodes.map((node) => node.id));
     for (const id of positioned.current) if (!known.has(id)) positioned.current.delete(id);
+    for (const id of pinnedIds.current) if (!known.has(id)) pinnedIds.current.delete(id);
     const seeds = nodes.filter((node) => !positioned.current.has(node.id)).flatMap((node) => {
       const position = workspace.positions.get(node.id.slice('node:'.length));
       return position ? [{ id: node.id, ...position }] : [];
@@ -63,7 +65,7 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
       seedFrame.current = requestAnimationFrame(() => {
         seedFrame.current = null;
         const current = nvl.current;
-        if (current) { onLayoutState('moving'); resumeForce(current, seeds.filter((node) => current.getNodeById(node.id))); }
+        if (current) { onLayoutState('moving'); resumeForce(current, seeds.filter((node) => current.getNodeById(node.id)), pinnedIds.current); }
       });
     }
   });
@@ -152,6 +154,15 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
       {drawing.gesture === 'drawing' && <span className="drawing-indicator">Drawing outgoing relationship · Esc to cancel</span>}
       {children}
       {menu && <GraphContextMenu target={menu} busy={busy} hasNodes={nodes.length > 0} onExplore={onExplore} onDismiss={onDismiss}
+        onUnpin={(nodeId) => {
+          const instance = nvl.current;
+          const id = `node:${nodeId}`;
+          if (instance && workspace.nodes.has(nodeId)) {
+            pinnedIds.current.delete(id); takeControl(); onLayoutState('moving');
+            resumeForce(instance, instance.getNodePositions().filter((node) => node.id === id), pinnedIds.current);
+          }
+          setMenu(null); stage.current?.focus();
+        }}
         onDelete={onDelete} deleteDisabled={deleteDisabled}
         canCreate={connected && ready && !busy && !creationLocked} dismissDisabled={mutationPending} onCreate={() => {
           const instance = nvl.current;

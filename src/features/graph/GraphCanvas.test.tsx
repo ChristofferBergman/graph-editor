@@ -10,7 +10,7 @@ import { GraphCanvas } from './GraphCanvas';
 
 const mock = vi.hoisted(() => ({
   render: vi.fn<(props: InteractiveNvlWrapperProps) => void>(),
-  nvl: { fit: vi.fn(), setZoom: vi.fn(), setLayout: vi.fn(), unPinNode: vi.fn(), setNodePositions: vi.fn(), getPan: () => ({ x: 0, y: 0 }), setPan: vi.fn(), getNodeById: (id: string) => ({ id }), getScale: () => 1, isLayoutMoving: () => false, getNodePositions: () => [{ id: 'node:a', x: 0, y: 0 }], getNodes: () => [{ id: 'node:a', size: 32, clientPosition: { x: 120, y: 90 } }] },
+  nvl: { fit: vi.fn(), setZoom: vi.fn(), setLayout: vi.fn(), pinNode: vi.fn(), unPinNode: vi.fn(), setNodePositions: vi.fn(), getPan: () => ({ x: 0, y: 0 }), setPan: vi.fn(), getNodeById: (id: string) => ({ id }), getScale: () => 1, isLayoutMoving: () => false, getNodePositions: () => [{ id: 'node:a', x: 0, y: 0 }], getNodes: () => [{ id: 'node:a', size: 32, clientPosition: { x: 120, y: 90 } }] },
 }));
 // Adapter policies are tested here; real NVL gestures run in Chrome.
 vi.mock('@neo4j-nvl/react', () => ({

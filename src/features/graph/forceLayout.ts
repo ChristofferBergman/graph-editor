@@ -1,13 +1,14 @@
 import type { NVL, Node } from '@neo4j-nvl/base';
-type ForceApi = Pick<NVL, 'getNodePositions' | 'getPan' | 'setPan' | 'setLayout' | 'setNodePositions' | 'unPinNode'>;
+type ForceApi = Pick<NVL, 'getNodePositions' | 'getPan' | 'setPan' | 'setLayout' | 'setNodePositions' | 'pinNode' | 'unPinNode'>;
 
 /** Reheat the existing simulation from its current positions; never fit the camera. */
-export function resumeForce(nvl: ForceApi, positions: Node[] = nvl.getNodePositions()) {
+export function resumeForce(nvl: ForceApi, positions: Node[] = nvl.getNodePositions(), pinnedIds: ReadonlySet<string> = new Set()) {
   const pan = nvl.getPan();
   nvl.setLayout('d3Force');
   if (positions.length) {
-    nvl.unPinNode(positions.map((node) => node.id));
-    nvl.setNodePositions(positions.map(({ id, x, y }) => ({ id, x, y, pinned: false })), true);
+    for (const { id } of positions) if (pinnedIds.has(id)) nvl.pinNode(id);
+    nvl.unPinNode(positions.filter((node) => !pinnedIds.has(node.id)).map((node) => node.id));
+    nvl.setNodePositions(positions.map(({ id, x, y }) => ({ id, x, y, pinned: pinnedIds.has(id) })), true);
   }
   // setNodePositions may otherwise recenter a graph wholly outside the viewport.
   nvl.setPan(pan.x, pan.y);

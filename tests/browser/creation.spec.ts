@@ -94,7 +94,7 @@ test('indicates the relationship drawing margin with a ring without blocking nod
   expect(await page.evaluate(() => window.__creationAttempts.length)).toBe(0);
 });
 
-test('creates unlabeled nodes after zoom/pan and lets them respond to later force changes', async ({ page }) => {
+test('creates free nodes after zoom/pan and preserves a manual pin when creating another node', async ({ page }) => {
   await connect(page, '', false);
   const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -126,7 +126,10 @@ test('creates unlabeled nodes after zoom/pan and lets them respond to later forc
   const moved = await point(page, 'created-node:1');
   await createAt(page, { x: rect.x + rect.width - 130, y: rect.y + rect.height - 150 });
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
-  await expect.poll(async () => { const next = await point(page, 'created-node:1'); return Math.hypot(next.x - moved.x, next.y - moved.y); }).toBeGreaterThan(5);
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  const next = await point(page, 'created-node:1');
+  expect(next.x).toBeCloseTo(moved.x, 3); expect(next.y).toBeCloseTo(moved.y, 3);
+  expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').filter((node) => node.pinned).map((node) => node.id))).toEqual(['node:created-node:1']);
   expect(await page.evaluate(() => window.__creationAttempts.length)).toBe(2);
 });
 
@@ -137,6 +140,13 @@ test('draws existing-node, parallel and self-loop relationships once, while body
   await page.mouse.move(alice.x - 30, alice.y - 35, { steps: 10 });
   await expect.poll(async () => (await point(page, 'a')).x).toBeLessThan(alice.x - 20);
   await page.mouse.up();
+  expect(await page.evaluate(() => window.__creationAttempts.length)).toBe(0);
+  const pinned = await point(page, 'a');
+  await draw(page); await page.keyboard.press('Escape'); await page.mouse.up();
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').filter((node) => node.pinned).map((node) => node.id))).toEqual(['node:a']);
+  expect((await point(page, 'a')).x).toBeCloseTo(pinned.x, 3);
+  expect((await point(page, 'a')).y).toBeCloseTo(pinned.y, 3);
   expect(await page.evaluate(() => window.__creationAttempts.length)).toBe(0);
   for (let index = 0; index < 2; index++) {
     await draw(page); const bob = await point(page, 'b');
@@ -149,6 +159,10 @@ test('draws existing-node, parallel and self-loop relationships once, while body
   await expect(page.getByText('Saved an outgoing UNNAMED relationship.', { exact: true })).toBeVisible();
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpRelationships('workspace').length)).toBe(4);
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').filter((node) => node.pinned).map((node) => node.id))).toEqual(['node:a']);
+  expect((await point(page, 'a')).x).toBeCloseTo(pinned.x, 3);
+  expect((await point(page, 'a')).y).toBeCloseTo(pinned.y, 3);
   expect(await page.evaluate(() => window.__creationAttempts.map((call) => call.parameters))).toEqual([{ from: 'a', to: 'b' }, { from: 'a', to: 'b' }, { from: 'a', to: 'a' }]);
   expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
   await expect(page.getByLabel('Inspector and appearance').getByText('UNNAMED', { exact: true })).toBeVisible();
