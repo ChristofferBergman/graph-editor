@@ -184,6 +184,7 @@ Verification: pending.
 - [ ] Support the relevant 2D/3D variants and homogeneous point lists supported by Neo4j.
 - [ ] Validate coordinates and avoid latitude/longitude or x/y ambiguity.
 - [ ] Keep spatial property coordinates independent of NVL screen/layout positions.
+- [ ] Add lists of these types where the server supports storing them.
 
 **Acceptance:** geographic and Cartesian 2D/3D values preserve their coordinate system and components after save/reload. Moving a node on the canvas never changes a stored point property.
 
