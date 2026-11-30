@@ -31,8 +31,8 @@ it('keeps text edits local, Cancel restores canonical values, and Save submits t
   const { db } = await setup();
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(screen.getByLabelText('Value for name'), { target: { value: 'Discard me' } });
-  expect(db.calls).toHaveLength(0); expect(screen.getByText('Date · Read only (preserved)')).toBeTruthy();
-  expect(screen.queryByLabelText('Value for date')).toBeNull();
+  expect(db.calls).toHaveLength(0); expect(screen.getByText('Point · Read only (preserved)')).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>('Value for date').value).toBe('2026-11-27');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.getByText('"Alice"')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -43,10 +43,10 @@ it('keeps text edits local, Cancel restores canonical values, and Save submits t
 });
 it('marks unsupported properties for explicit removal and restores them without changing the value', async () => {
   await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove date' }));
-  expect(screen.getByRole('button', { name: 'Restore date' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Restore date' }));
-  expect(screen.getByText('2026-11-27')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove point' }));
+  expect(screen.getByRole('button', { name: 'Restore point' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Restore point' }));
+  expect(screen.getByText('Point · Read only (preserved)')).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
 });
 it('keeps the target intact until deletion confirmation and cancels without a mutation', async () => {
@@ -128,4 +128,33 @@ it('treats the element type of an existing empty list as a local choice until an
   fireEvent.change(screen.getByLabelText('Entry 1 for list'), { target: { value: '42' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
   expect(db.nodes.get('a')!.properties.list.map(String)).toEqual(['42']); expect(db.commits).toBe(2);
+});
+
+it('validates dates inline and retains DateTime nanoseconds and offset in the local draft', async () => {
+  const { db } = await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const date = screen.getByLabelText<HTMLInputElement>('Value for date');
+  fireEvent.change(date, { target: { value: '2026-02-29' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(document.activeElement).toBe(date)); expect(date.getAttribute('aria-invalid')).toBe('true'); expect(db.calls).toHaveLength(0);
+  fireEvent.change(date, { target: { value: '2028-02-29' } });
+  fireEvent.change(screen.getByLabelText('Value for datetime'), { target: { value: '2026-10-25T02:30:00.000000015+01:00[Europe/Stockholm]' } });
+  expect(db.commits).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(String(db.nodes.get('a')!.properties.datetime.nanosecond)).toBe('15');
+  expect(db.nodes.get('a')!.properties.datetime.timeZoneId).toBe('Europe/Stockholm');
+  expect(Object.keys(db.calls[1]!.parameters.patch as object)).toEqual(['date', 'datetime']);
+});
+
+it('changes list element types to temporal types and keeps invalid entries local until corrected', async () => {
+  const { db } = await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('combobox', { name: 'Element type for list' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'LocalTime (no zone)' }));
+  const entry = screen.getByLabelText<HTMLInputElement>('Entry 1 for list');
+  expect(entry.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.change(entry, { target: { value: '12:30:00.000000015' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add entry to list' }));
+  fireEvent.change(screen.getByLabelText('Entry 2 for list'), { target: { value: '23:59:59.999999999' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Move entry 2 up in list' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(db.nodes.get('a')!.properties.list.map((v: { nanosecond: unknown }) => String(v.nanosecond))).toEqual(['999999999', '15']);
 });

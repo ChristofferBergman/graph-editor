@@ -1,4 +1,5 @@
 import { isInt, isDate, isDateTime, isLocalDateTime, isLocalTime, isTime, isDuration, isPoint } from 'neo4j-driver';
+import { durationText } from './temporalCodec';
 
 export interface PropertyDisplay { type: string; text: string }
 /** Presentation only. Canonical values are never replaced by these strings. */
@@ -13,7 +14,7 @@ export function propertyDisplay(value: unknown): PropertyDisplay {
   if (isLocalDateTime(value)) return { type: 'LocalDateTime', text: value.toString() };
   if (isTime(value)) return { type: 'Time', text: value.toString() };
   if (isLocalTime(value)) return { type: 'LocalTime', text: value.toString() };
-  if (isDuration(value)) return { type: 'Duration', text: value.toString() };
+  if (isDuration(value)) return { type: 'Duration', text: durationText(value) };
   if (isPoint(value)) return { type: 'Point', text: value.toString() };
   if (Array.isArray(value)) {
     const entries = value.map(propertyDisplay);

@@ -4,7 +4,8 @@ import { fixtureConnection, node } from '../../tests/queryFixtures';
 import { ConnectionService } from '../neo4j/ConnectionService';
 import { QueryWorkspace } from './QueryWorkspace';
 import neo4j from 'neo4j-driver';
-import { makeListDraft } from '../features/inspector/propertyCodec';
+import { makeListDraft, editText } from '../features/inspector/propertyCodec';
+import { temporalType } from '../features/inspector/temporalCodec';
 
 async function setup() {
   const db = entityFixture(), service = new ConnectionService(() => db.driver);
@@ -161,4 +162,45 @@ it('wraps a scalar without losing text and prevents multi-entry lists from being
   current = inspector.getSnapshot().draft!.rows.find((r) => r.id === row.id)!; expect(current.type).toBe('List');
   inspector.property(row.id, { list: makeListDraft(['Bob']) }); inspector.propertyType(row.id, 'String');
   expect(inspector.getSnapshot().draft!.rows.find((r) => r.id === row.id)?.text).toBe('Bob');
+});
+
+it.each(['node', 'relationship'] as const)('round-trips all temporal scalars and lists on a %s, preserving native values on unrelated saves', async (kind) => {
+  const { db, inspector, queries, scope } = await setup(); inspector.cancel();
+  const elementId = kind === 'node' ? 'a' : 'r'; queries.select({ kind, elementId }); inspector.begin();
+  const values = [new neo4j.types.Date(2028, 2, 29), new neo4j.types.LocalTime(23, 59, 59, 15), new neo4j.types.Time(12, 30, 0, 999999999, -12600),
+    new neo4j.types.LocalDateTime(2028, 2, 29, 1, 2, 3, 123456789), new neo4j.types.DateTime(2026, 10, 25, 2, 30, 0, 15, 3600, 'Europe/Stockholm'), new neo4j.types.Duration(-1, -2, -1, 999999985)];
+  inspector.update((draft) => ({ ...draft, rows: [...draft.rows, ...values.flatMap((value, index) => {
+    const type = temporalType(value)!;
+    return [{ id: `scalar:${index}`, originalKey: null, key: `scalar${type}`, type, text: editText(value), removed: false },
+      { id: `list:${index}`, originalKey: null, key: `list${type}`, type: 'List' as const, text: '', list: makeListDraft([value, value]), removed: false }];
+  })] }));
+  expect(await inspector.save()).toBe(true); expect(db.commits).toBe(1);
+  await queries.run(scope, 'MATCH (n) RETURN n', '{}', { nodes: 100, relationships: 100 }); queries.select({ kind, elementId }); inspector.begin();
+  const draft = inspector.getSnapshot().draft!;
+  for (const value of values) {
+    const type = temporalType(value)!;
+    expect(draft.rows.find((row) => row.key === `scalar${type}`)?.text).toBe(editText(value));
+    expect(draft.rows.find((row) => row.key === `scalar${type}`)?.type).toBe(type);
+    expect(draft.rows.find((row) => row.key === `list${type}`)?.list?.elementType).toBe(type);
+    expect(draft.rows.find((row) => row.key === `list${type}`)?.list?.entries.map((entry) => entry.text)).toEqual([editText(value), editText(value)]);
+  }
+  const original = (kind === 'node' ? db.nodes.get(elementId) : db.edges.get(elementId))!.properties;
+  const name = draft.rows.find((row) => row.key === 'name')!; inspector.property(name.id, { text: 'Scalar only' });
+  expect(await inspector.save()).toBe(true); expect(db.calls.at(-1)?.parameters.patch).toEqual({ name: 'Scalar only' });
+  const current = (kind === 'node' ? db.nodes.get(elementId) : db.edges.get(elementId))!.properties;
+  for (const value of values) {
+    const type = temporalType(value)!;
+    expect(current[`scalar${type}`]).toBe(original[`scalar${type}`]); expect(current[`list${type}`]).toBe(original[`list${type}`]);
+  }
+});
+
+it('keeps invalid and rejected temporal drafts local and preserves canonical values', async () => {
+  const { db, inspector } = await setup();
+  const date = inspector.getSnapshot().draft!.rows.find((row) => row.key === 'date')!;
+  inspector.property(date.id, { text: '2026-02-30' });
+  expect(await inspector.save()).toBe(false); expect(db.calls).toHaveLength(0);
+  inspector.property(date.id, { text: '2028-02-29' }); db.controls.failure = 'constraint';
+  expect(await inspector.save()).toBe(false); expect(inspector.getSnapshot().draft!.rows.find((row) => row.id === date.id)?.text).toBe('2028-02-29');
+  expect(String(db.nodes.get('a')!.properties.date)).toBe('2026-11-27');
+  db.controls.failure = null; expect(await inspector.save()).toBe(true);
 });

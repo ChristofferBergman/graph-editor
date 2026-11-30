@@ -168,14 +168,14 @@ Verification: implemented 2026-11-30. Type check, lint, production build, **191 
 ## 10. Temporal values and durations
 
 - [ ] Milestone complete.
-- [ ] Add date, local time, zoned time, local datetime, zoned datetime and duration editors.
-- [ ] Preserve offsets/zones and fractional precision rather than flattening through JavaScript `Date`.
-- [ ] Add lists of these types where the server supports storing them.
-- [ ] Validate fields and distinguish local from zoned types explicitly.
+- [x] Add date, local time, zoned time, local datetime, zoned datetime and duration editors.
+- [x] Preserve offsets/zones and fractional precision rather than flattening through JavaScript `Date`.
+- [x] Add lists of these types where the server supports storing them.
+- [x] Validate fields and distinguish local from zoned types explicitly.
 
 **Acceptance:** native driver values round-trip without unintended timezone shifts or precision loss; existing temporal values survive unrelated saves. Test negative/fractional durations and temporal edge cases supported by the database.
 
-Verification: pending.
+Verification: implemented 2026-11-30. Type check, lint, production build, **233 unit/component tests** and **114 Chrome checks** pass. Native-value and simulated-driver checks cover all six scalar/list types on nodes and relationships, exact nanoseconds/duration components, Gregorian calendar validation, explicit offsets/zones, DST overlaps/gaps, failure retention and preservation during unrelated saves. Edited zoned values require an offset; named zones use browser timezone rules. Live server acceptance is pending, so the milestone completion box stays unchecked. See [milestone 10 evidence and live checklist](verification/milestone-10.md).
 
 ## 11. Spatial points
 

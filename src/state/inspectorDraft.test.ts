@@ -26,7 +26,7 @@ it('creates deltas only for changed fields and preserves unsupported native valu
   expect(draftDirty(changed)).toBe(true);
   expect(buildPatch(changed)).toEqual({ patch: { name: '' }, removed: ['flag'], labelsAdded: ['New`label'], labelsRemoved: ['Person'], type: null });
   expect(original.properties.date).toBe(date);
-  expect(editableType(date)).toBe('Unsupported'); expect(editableType(original.properties.list)).toBe('List');
+  expect(editableType(date)).toBe('Date'); expect(editableType(original.properties.list)).toBe('List');
   const removal = { ...draft, rows: draft.rows.map((r) => ({ ...r, removed: r.key === 'date' })) };
   expect(buildPatch(removal).removed).toEqual(['date']);
 });

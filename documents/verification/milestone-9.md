@@ -38,4 +38,4 @@ Use a disposable or explicitly designated test database and record its server ve
 - [ ] Enter an invalid integer/overflow/fractional integer or invalid Float, press Save, and confirm the error is visible with no database change. Cancel and dirty-navigation choices must preserve the correct committed/draft values.
 - [ ] Change a scalar while native primitive/temporal/spatial lists exist; confirm their values and types are unchanged. Verify a failed/constraint-rejected list save retains the draft and commits no partial changes.
 
-Temporal/duration lists and point lists remain read only until milestones 10 and 11.
+Temporal/duration lists were read only at milestone 9 delivery; their editors are now implemented in [milestone 10](milestone-10.md), with live acceptance tracked there. Point lists remain read only until milestone 11.

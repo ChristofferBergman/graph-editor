@@ -50,7 +50,7 @@ test('edits primitives and labels in a local draft, preserves native values, and
   await setup(page); await editNode(page);
   const inspector = panel(page);
   await expect(inspector.getByLabel('Value for exact', { exact: true })).toHaveValue('9223372036854775807');
-  await expect(inspector.getByText('Date · Read only (preserved)', { exact: true })).toBeVisible();
+  await expect(inspector.getByText('Point · Read only (preserved)', { exact: true })).toBeVisible();
   await inspector.getByLabel('Value for name', { exact: true }).fill('Alicia');
   await inspector.getByLabel('Value for exact', { exact: true }).fill('-9223372036854775808');
   await inspector.getByRole('checkbox', { name: 'Value for flag', exact: true }).check();
@@ -315,4 +315,70 @@ test('list validation is visible and focused; reordering, removal and Cancel kee
   await inspector.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await page.evaluate(() => window.__editTest.commits)).toBe(1);
   expect(await page.evaluate(() => window.__editTest.nodes.get('a')!.properties.list.length)).toBe(1);
+});
+
+const temporalCases = [
+  { type: 'Date', label: 'Date', text: '2028-02-29', expected: '2028-02-29' },
+  { type: 'LocalTime', label: 'LocalTime (no zone)', text: '23:59:59.000000015', expected: '23:59:59.000000015' },
+  { type: 'Time', label: 'Time (zoned)', text: '12:34:56.999999999-03:30', expected: '12:34:56.999999999-03:30' },
+  { type: 'LocalDateTime', label: 'LocalDateTime (no zone)', text: '2028-02-29T01:02:03.123456789', expected: '2028-02-29T01:02:03.123456789' },
+  { type: 'DateTime', label: 'DateTime (zoned)', text: '2026-10-25T02:30:00.000000015+01:00[Europe/Stockholm]', expected: '2026-10-25T02:30:00.000000015+01:00[Europe/Stockholm]' },
+  { type: 'Duration', label: 'Duration', text: '-P1M2DT0.000000015S', expected: 'P-1M-2DT-0.000000015S' },
+];
+for (const kind of ['node', 'relationship'] as const) test(`temporal scalars and lists round-trip on a ${kind} with nanoseconds, offsets and zones intact`, async ({ page }) => {
+  await setup(page);
+  const inspector = panel(page);
+  if (kind === 'node') await editNode(page);
+  else { await selectRelationship(page); await inspector.getByRole('button', { name: 'Edit', exact: true }).click(); }
+  for (const entry of temporalCases) {
+    const key = `temporal${entry.type}`;
+    await inspector.getByRole('button', { name: 'Add property', exact: true }).click();
+    await inspector.getByLabel(/Key for property/).last().fill(key);
+    await chooseType(page, key, entry.label);
+    await inspector.getByLabel(`Value for ${key}`, { exact: true }).fill(entry.text);
+    await addList(page, `${key}List`, entry.label, [entry.text, entry.text]);
+  }
+  expect(await inspector.getByRole('form', { name: 'Entity draft' }).evaluate((form) => form.scrollWidth <= form.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath(`${kind}-temporal-draft.png`) });
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(({ kind, types }) => {
+    const properties = (kind === 'node' ? window.__editTest.nodes.get('a')! : window.__editTest.edges.get('r')!).properties;
+    return types.map((type) => ({ scalar: String(properties[`temporal${type}`]), list: properties[`temporal${type}List`].map(String) }));
+  }, { kind, types: temporalCases.map((entry) => entry.type) })).toEqual(temporalCases.map((entry) => ({ scalar: entry.expected, list: [entry.expected, entry.expected] })));
+  await run(page);
+  if (kind === 'node') await editNode(page);
+  else { await selectRelationship(page); await inspector.getByRole('button', { name: 'Edit', exact: true }).click(); }
+  for (const entry of temporalCases) {
+    await expect(inspector.getByLabel(`Value for temporal${entry.type}`, { exact: true })).toHaveValue(entry.expected);
+    await expect(inspector.getByLabel(`Entry 1 for temporal${entry.type}List`, { exact: true })).toHaveValue(entry.expected);
+  }
+  await inspector.getByLabel('Value for name', { exact: true }).fill('Temporal values unchanged');
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.calls.at(-1)?.parameters.patch)).toEqual({ name: 'Temporal values unchanged' });
+});
+
+test('temporal errors focus visible fields, retain failed drafts and honor Cancel without a write', async ({ page }) => {
+  await setup(page); await editNode(page);
+  const inspector = panel(page), date = inspector.getByLabel('Value for date', { exact: true });
+  await date.fill('2026-02-29'); await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(date).toBeFocused(); await expect(date).toBeInViewport();
+  await expect(inspector.getByText('Enter a valid calendar date (check month, day and leap year).', { exact: true }).last()).toBeInViewport();
+  expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
+  await date.fill('2028-02-29');
+  const datetime = inspector.getByLabel('Value for datetime', { exact: true });
+  await datetime.fill('2026-03-29T02:30:00.000000015+01:00[Europe/Stockholm]');
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(datetime).toBeFocused(); await expect(datetime).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('temporal-validation.png') });
+  await datetime.fill('2026-10-25T02:30:00.000000015+01:00[Europe/Stockholm]');
+  await page.evaluate(() => { window.__editTest.controls.failure = 'constraint'; });
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByRole('alert')).toContainText('constraint');
+  await expect(datetime).toHaveValue('2026-10-25T02:30:00.000000015+01:00[Europe/Stockholm]');
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await inspector.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await page.evaluate(() => String(window.__editTest.nodes.get('a')!.properties.date))).toBe('2026-11-27');
 });

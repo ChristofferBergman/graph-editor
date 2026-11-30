@@ -7,11 +7,12 @@ import { inspectorPending } from '../../state/InspectorController';
 import { draftDirty, validateDraft } from '../../state/inspectorDraft';
 import { useEffect, useRef } from 'react';
 import type { CatalogState } from '../../state/Catalog';
-import { primitiveTypes } from './propertyCodec';
+import { scalarTypes } from './propertyCodec';
 import { propertyDisplay } from './propertyDisplay';
 import { NamePicker } from './NamePicker';
 import { labelColor } from '../graph/visualization';
-import { PrimitiveInput } from './PrimitiveInput';
+import { ScalarInput } from './ScalarInput';
+import { temporalLabel } from './temporalCodec';
 import { ListEditor } from './ListEditor';
 import type { EditableType } from './propertyCodec';
 
@@ -40,7 +41,7 @@ export function InspectorForm({ state, controller, catalog }: { state: Inspector
       const name = row.key || `new property ${Number(row.id) + 1}`;
       const native = row.originalKey === null ? undefined : draft.original.properties[row.originalKey];
       const display = propertyDisplay(native);
-      const types: EditableType[] = row.type === 'List' && (row.list?.entries.length ?? 0) > 1 ? ['List'] : [...primitiveTypes, 'List'];
+      const types: EditableType[] = row.type === 'List' && (row.list?.entries.length ?? 0) > 1 ? ['List'] : [...scalarTypes, 'List'];
       return <fieldset className="draft-property" key={row.id} data-testid={`draft-property-${row.id}`} disabled={disabled}>
         <legend>{name}{row.removed ? ' · marked for removal' : ''}</legend>
         {!row.removed && <>
@@ -48,13 +49,13 @@ export function InspectorForm({ state, controller, catalog }: { state: Inspector
           {row.type === 'Unsupported' ? <><span className="property-type">{display.type} · Read only (preserved)</span><p className="native-property">{display.text}</p></>
             : <>
               <Combobox label={`Type for ${name}`} isMulti={false} isSearchable={false} isFluid size="small" isDisabled={disabled}
-                options={types.map((type) => ({ value: type, label: type }))} value={{ value: row.type, label: row.type }}
+                options={types.map((type) => ({ value: type, label: temporalLabel(type) }))} value={{ value: row.type, label: temporalLabel(row.type) }}
                 onChange={(option) => { if (option) controller.propertyType(row.id, option.value); }} />
               {row.type === 'List' && row.list ? <ListEditor name={name} list={row.list} errors={errors.properties.get(row.id)} disabled={disabled} onChange={(list) => controller.property(row.id, { list })} />
-                : row.type !== 'List' && <PrimitiveInput type={row.type} text={row.text} label={`Value for ${name}`} error={errors.properties.get(row.id)?.value} disabled={disabled} onChange={(text) => controller.property(row.id, { text })} />}
+                : row.type !== 'List' && <ScalarInput type={row.type} text={row.text} label={`Value for ${name}`} error={errors.properties.get(row.id)?.value} disabled={disabled} onChange={(text) => controller.property(row.id, { text })} />}
             </>}
         </>}
-        <OutlinedButton size="small" isDisabled={disabled} onClick={() => row.originalKey === null ? controller.update((current) => ({ ...current, rows: current.rows.filter((item) => item.id !== row.id) })) : controller.property(row.id, { removed: !row.removed })}>{row.removed ? `Restore ${name}` : `Remove ${name}`}</OutlinedButton>
+        <OutlinedButton size="small" isDisabled={disabled} htmlAttributes={{ 'aria-label': row.removed ? `Restore ${name}` : `Remove ${name}` }} onClick={() => row.originalKey === null ? controller.update((current) => ({ ...current, rows: current.rows.filter((item) => item.id !== row.id) })) : controller.property(row.id, { removed: !row.removed })}>{row.removed ? 'Restore property' : 'Remove property'}</OutlinedButton>
       </fieldset>;
     })}
     <OutlinedButton size="small" isDisabled={disabled} onClick={controller.addProperty}>Add property</OutlinedButton>

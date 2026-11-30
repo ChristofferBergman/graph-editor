@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import { Combobox } from '@neo4j-ndl/react/combobox';
 import { OutlinedButton } from '@neo4j-ndl/react/outlined-button';
 import type { ListDraft } from './propertyCodec';
-import { primitiveTypes } from './propertyCodec';
-import { PrimitiveInput } from './PrimitiveInput';
+import { scalarTypes } from './propertyCodec';
+import { ScalarInput } from './ScalarInput';
+import { temporalLabel } from './temporalCodec';
 import type { PropertyErrors } from '../../state/inspectorDraft';
 
 export function ListEditor({ name, list, errors, disabled, onChange }: {
@@ -23,13 +24,13 @@ export function ListEditor({ name, list, errors, disabled, onChange }: {
   }
   return <div ref={root} className="list-editor">
     <Combobox label={`Element type for ${name}`} isMulti={false} isSearchable={false} isFluid size="small" isDisabled={disabled}
-      options={primitiveTypes.map((type) => ({ value: type, label: type }))} value={{ value: list.elementType, label: list.elementType }}
+      options={scalarTypes.map((type) => ({ value: type, label: temporalLabel(type) }))} value={{ value: list.elementType, label: temporalLabel(list.elementType) }}
       onChange={(option) => { if (option) onChange({ ...list, elementType: option.value, entries: list.entries.map((entry) => ({ ...entry, text: option.value === 'Boolean' && entry.text !== 'true' && entry.text !== 'false' ? 'false' : entry.text })) }); }} />
     {list.entries.length === 0 && <p>Empty list []. Choose an element type, then add entries.</p>}
     {list.entries.length > 1 && <p>All entries use the selected type. Keep at most one entry to switch to a scalar.</p>}
     {errors?.value && !errors.entries?.size && <p role="alert">{errors.value}</p>}
     <ol className="list-entries" aria-label={`Entries for ${name}`}>{list.entries.map((entry, index) => <li key={entry.id}>
-      <PrimitiveInput type={list.elementType} text={entry.text} label={`Entry ${index + 1} for ${name}`} error={errors?.entries?.get(entry.id)} disabled={disabled}
+      <ScalarInput type={list.elementType} text={entry.text} label={`Entry ${index + 1} for ${name}`} error={errors?.entries?.get(entry.id)} disabled={disabled}
         onChange={(text) => onChange({ ...list, entries: list.entries.map((item) => item.id === entry.id ? { ...item, text } : item) })} />
       <div className="list-entry-actions">
         <OutlinedButton size="small" isDisabled={disabled || index === 0} htmlAttributes={{ 'aria-label': `Move entry ${index + 1} up in ${name}` }} onClick={() => move(index, -1)}>Up</OutlinedButton>
@@ -37,6 +38,6 @@ export function ListEditor({ name, list, errors, disabled, onChange }: {
         <OutlinedButton size="small" isDisabled={disabled} htmlAttributes={{ 'aria-label': `Remove entry ${index + 1} from ${name}` }} onClick={() => onChange({ ...list, entries: list.entries.filter((item) => item.id !== entry.id) })}>Remove</OutlinedButton>
       </div>
     </li>)}</ol>
-    <OutlinedButton size="small" isDisabled={disabled} onClick={() => onChange({ ...list, entries: [...list.entries, { id: String(list.nextEntry), text: list.elementType === 'Boolean' ? 'false' : '' }], nextEntry: list.nextEntry + 1 })}>Add entry to {name}</OutlinedButton>
+    <OutlinedButton size="small" isDisabled={disabled} htmlAttributes={{ 'aria-label': `Add entry to ${name}` }} onClick={() => onChange({ ...list, entries: [...list.entries, { id: String(list.nextEntry), text: list.elementType === 'Boolean' ? 'false' : '' }], nextEntry: list.nextEntry + 1 })}>Add entry</OutlinedButton>
   </div>;
 }

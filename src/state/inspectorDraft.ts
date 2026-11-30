@@ -28,7 +28,7 @@ export function validateDraft(draft: InspectorDraft) {
     seen.add(row.key);
     if (row.type === 'Unsupported') {
       if (row.originalKey === null || editableType(draft.original.properties[row.originalKey]) !== 'Unsupported') errors.value = 'Choose a supported type for new values.';
-    } else {
+    } else if (!propertyUnchanged(row, draft)) {
       try { draftValue(row); } catch (error) { errors.value = error instanceof Error ? error.message : 'Check this value.'; }
       if (row.type === 'List' && row.list) {
         errors.entries = new Map();
@@ -52,8 +52,12 @@ export function makeDraft(selection: EntitySelection, entity: GraphEntity): Insp
 export function draftDirty(draft: InspectorDraft | null): boolean {
   if (!draft) return false;
   if ('labels' in draft.original ? draft.labels.length !== draft.original.labels.length || draft.labels.some((label) => !('labels' in draft.original) || !draft.original.labels.includes(label)) : draft.type !== draft.original.type) return true;
-  return draft.rows.some((row) => row.removed ? row.originalKey !== null : row.originalKey === null || row.key !== row.originalKey ||
-    row.type !== editableType(draft.original.properties[row.originalKey]) || (row.type === 'List' ? listDirty(row, draft.original.properties[row.originalKey]) : row.type !== 'Unsupported' && row.text !== editText(draft.original.properties[row.originalKey])));
+  return draft.rows.some((row) => row.removed ? row.originalKey !== null : !propertyUnchanged(row, draft));
+}
+function propertyUnchanged(row: PropertyDraft, draft: InspectorDraft): boolean {
+  if (row.originalKey === null || row.key !== row.originalKey) return false;
+  const original = draft.original.properties[row.originalKey];
+  return row.type === editableType(original) && (row.type === 'List' ? !listDirty(row, original) : row.type === 'Unsupported' || row.text === editText(original));
 }
 function listDirty(row: PropertyDraft, original: unknown) {
   if (!Array.isArray(original) || !row.list) return true;
@@ -70,7 +74,9 @@ export function buildPatch(draft: InspectorDraft): EntityPatch {
   for (const row of draft.rows) {
     if (row.removed) { if (row.originalKey !== null) removed.add(row.originalKey); continue; }
     keys.add(row.key);
-    if (row.type === 'Unsupported') continue;
+    // Leave untouched native values alone, including valid driver values whose
+    // full server syntax is broader than the explicit formats this editor accepts.
+    if (row.type === 'Unsupported' || propertyUnchanged(row, draft)) continue;
     const value = draftValue(row);
     if (!Object.hasOwn(draft.original.properties, row.key) || !propertyEqual(value, draft.original.properties[row.key])) patch[row.key] = value;
   }

@@ -119,11 +119,11 @@ footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 .inspector-form { display: grid; gap: 12px; }
 .draft-labels { display: flex; flex-wrap: wrap; gap: 6px; }
 .draft-labels .label-chip { display: inline-flex; align-items: center; gap: 4px; }
-.draft-property { min-width: 0; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
+.draft-property { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
 .draft-property legend { max-width: 100%; overflow-wrap: anywhere; font-weight: 600; padding: 0 4px; }
-.list-editor { min-width: 0; display: grid; gap: 10px; }
+.list-editor { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .list-entries { min-width: 0; display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
-.list-entries li { min-width: 0; display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.list-entries li { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .list-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .native-property, .entity-id { overflow-wrap: anywhere; white-space: pre-wrap; }
 .inspector-feedback { padding: 10px; margin-bottom: 12px; background: var(--canvas); border-radius: 6px; }
