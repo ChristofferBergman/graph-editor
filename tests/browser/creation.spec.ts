@@ -33,6 +33,28 @@ async function point(page: Page, id: string, margin = false) {
   const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
   return { x: rect.x + node.clientPosition.x + (margin ? ((node.size ?? 32) + 4) * scale : 0), y: rect.y + node.clientPosition.y };
 }
+async function settledPoint(page: Page, id: string) {
+  // A completion notification can precede the final seeded-position/canvas
+  // update. Sample across rendered frames before aiming a real mouse gesture;
+  // otherwise a previously sampled center may now be the drawing edge.
+  await expect.poll(() => page.evaluate(async (id) => {
+    function sample() {
+      const canvas = document.querySelector<HTMLElement>('[data-testid="workspace-canvas"]');
+      const node = window.__Nvl_dumpNodes('workspace').find((node) => node.id === `node:${id}`);
+      if (!canvas || !node || canvas.dataset.layoutState !== 'settled' || canvas.getAttribute('aria-busy') !== 'false') return null;
+      const rect = canvas.getBoundingClientRect();
+      return JSON.stringify([node.clientPosition, window.__Nvl_getZoomLevel('workspace'), rect.x, rect.y, rect.width, rect.height]);
+    }
+    const before = sample();
+    if (!before) return false;
+    for (let frame = 0; frame < 6; frame++) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (sample() !== before) return false;
+    }
+    return true;
+  }, id), { timeout: 15000, message: `Node ${id} and its viewport should settle before a pointer gesture` }).toBe(true);
+  return point(page, id);
+}
 async function draw(page: Page) {
   await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
   const source = await point(page, 'a', true);
@@ -95,6 +117,9 @@ test('indicates the relationship drawing margin with a ring without blocking nod
 });
 
 test('creates free nodes after zoom/pan and preserves a manual pin when creating another node', async ({ page }) => {
+  // Retain the slow-frame condition that reproduced the CI coordinate race.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   await connect(page, '', false);
   const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -116,10 +141,11 @@ test('creates free nodes after zoom/pan and preserves a manual pin when creating
   await expect(inspector.getByText('No properties.')).toBeVisible();
   await dismissNotice(page);
   await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
-  const created = await point(page, 'created-node:1');
+  const created = await settledPoint(page, 'created-node:1');
   expect(Number.isFinite(created.x) && Number.isFinite(created.y)).toBe(true);
   await page.mouse.move(created.x, created.y); await page.mouse.down();
   await page.mouse.move(created.x + 80, created.y - 55, { steps: 10 });
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-gesture', 'moving');
   await expect.poll(async () => (await point(page, 'created-node:1')).x).toBeGreaterThan(created.x + 60);
   await page.mouse.up();
   await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });

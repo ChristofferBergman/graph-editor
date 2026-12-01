@@ -68,6 +68,8 @@ Connection URL/database and appearance settings are stored locally. Usernames, p
 
 Browser checks use Google Chrome at normal and Retina pixel densities. If Chrome is missing, install it with `npx playwright install --with-deps chrome`; the workflow does this automatically. The main browser suite builds its simulated-driver fixture into ignored `dist-browser-tests/`. Pages smoke checks use the normal production `dist/`, which excludes fixtures. `vite preview` is only a local preview server.
 
+The free-node creation/drag test includes CPU throttling to exercise slow-frame timing. To repeat it at both pixel densities, run `npm run test:browser -- --grep 'creates free nodes' --repeat-each=10`. See the [browser stability follow-up](documents/verification/browser-stability.md) for the reproduced CI failure and correction.
+
 ## Current limits and verification
 
 - Editors cover strings, booleans, exact signed 64-bit integers, finite floats, temporal values, Cartesian/WGS-84 points in 2D/3D, native UUIDs where supported, and homogeneous lists, including empty lists. Temporal inputs retain nanoseconds, offsets and named zones; point fields name the CRS and coordinates independently of graph layout. Byte arrays use a simple hex editor and remain distinct from integer lists. See the [property support matrix and UUID requirements](documents/PROPERTY_TYPES.md).
