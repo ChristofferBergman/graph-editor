@@ -6,6 +6,7 @@ import { buildPatch, draftDirty, makeDraft } from './inspectorDraft';
 import type { EntitySelection, InspectorDraft, PropertyDraft } from './inspectorDraft';
 import type { WorkspaceState } from './workspace';
 import type { EditableType } from '../features/inspector/propertyCodec';
+import { changeScalarType } from '../features/inspector/propertyCodec';
 
 export interface InspectorState {
   draft: InspectorDraft | null;
@@ -93,13 +94,13 @@ export class InspectorController {
     if (!this.state.draft || inspectorPending(this.state) || this.state.phase === 'unresolved') return;
     this.publish({ ...this.state, draft: change(this.state.draft), phase: 'idle', message: null, code: undefined });
   };
-  property = (id: string, change: Partial<Pick<PropertyDraft, 'key' | 'type' | 'text' | 'list' | 'removed'>>) => this.update((draft) => ({ ...draft, rows: draft.rows.map((row) => row.id === id ? { ...row, ...change, key: row.originalKey ?? change.key ?? row.key } : row) }));
+  property = (id: string, change: Partial<Pick<PropertyDraft, 'key' | 'type' | 'text' | 'point' | 'list' | 'removed'>>) => this.update((draft) => ({ ...draft, rows: draft.rows.map((row) => row.id === id ? { ...row, ...change, key: row.originalKey ?? change.key ?? row.key } : row) }));
   propertyType = (id: string, type: EditableType) => this.update((draft) => ({ ...draft, rows: draft.rows.map((row) => {
     if (row.id !== id || row.type === type || row.type === 'Unsupported') return row;
-    if (type === 'List') return row.type === 'List' ? row : { ...row, type, list: { elementType: row.type, entries: [{ id: '0', text: row.text }], nextEntry: 1 } };
+    if (type === 'List') return row.type === 'List' ? row : { ...row, type, list: { elementType: row.type, entries: [{ id: '0', text: row.text, ...(row.point ? { point: row.point } : {}) }], nextEntry: 1 } };
     if (row.type === 'List' && (row.list?.entries.length ?? 0) > 1) return row;
-    const text = row.type === 'List' ? row.list?.entries[0]?.text ?? '' : row.text;
-    return { ...row, type, text: type === 'Boolean' && text !== 'true' && text !== 'false' ? 'false' : text };
+    const scalar = row.type === 'List' ? row.list?.entries[0] ?? { text: '' } : row;
+    return { ...row, type, point: undefined, ...changeScalarType(scalar, type) };
   }) }));
   addProperty = () => this.update((draft) => ({ ...draft, rows: [...draft.rows, { id: String(draft.nextRow), originalKey: null, key: '', type: 'String', text: '', removed: false }], nextRow: draft.nextRow + 1 }));
   cancel = () => {

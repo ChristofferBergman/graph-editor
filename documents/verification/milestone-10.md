@@ -38,4 +38,4 @@ Use a disposable or explicitly designated test database. Record the server/brows
 - [ ] Test zero, negative, fractional-second and mixed-sign durations, calendar-only durations, and representable large components. Confirm native months/days/seconds/nanoseconds after reload. Server range/constraint rejection must retain the draft without partial changes.
 - [ ] Change another scalar/label while temporal scalars/lists exist; confirm their exact native values survive. Check Cancel, list Add/Remove/reorder, empty versus absent properties and dirty-navigation choices.
 
-Spatial point editors remain milestone 11; native points and their lists are still read only and preserved.
+Spatial points and their lists were read only at milestone 10 delivery. Their editors are now implemented in [milestone 11](milestone-11.md), with live acceptance tracked separately.

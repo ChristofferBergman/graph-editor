@@ -6,6 +6,7 @@ import { QueryWorkspace } from './QueryWorkspace';
 import neo4j from 'neo4j-driver';
 import { makeListDraft, editText } from '../features/inspector/propertyCodec';
 import { temporalType } from '../features/inspector/temporalCodec';
+import { pointTypes, pointSystems, makePointDraft } from '../features/inspector/pointCodec';
 
 async function setup() {
   const db = entityFixture(), service = new ConnectionService(() => db.driver);
@@ -203,4 +204,58 @@ it('keeps invalid and rejected temporal drafts local and preserves canonical val
   expect(await inspector.save()).toBe(false); expect(inspector.getSnapshot().draft!.rows.find((row) => row.id === date.id)?.text).toBe('2028-02-29');
   expect(String(db.nodes.get('a')!.properties.date)).toBe('2026-11-27');
   db.controls.failure = null; expect(await inspector.save()).toBe(true);
+});
+
+it.each(['node', 'relationship'] as const)('saves and rereads all four point systems and their lists on a %s without touching other properties', async (kind) => {
+  const { db, inspector, queries, scope } = await setup(); inspector.cancel();
+  const elementId = kind === 'node' ? 'a' : 'r'; queries.select({ kind, elementId }); inspector.begin();
+  inspector.update((draft) => ({ ...draft, rows: [...draft.rows, ...pointTypes.flatMap((type) => {
+    const system = pointSystems[type], value = new neo4j.types.Point(system.srid, 12.123456789012344, -55.5, system.dimensions === 3 ? 100.25 : undefined);
+    return [{ id: `${type}:scalar`, originalKey: null, key: type, type, text: '', point: makePointDraft(value), removed: false },
+      { id: `${type}:list`, originalKey: null, key: `${type}List`, type: 'List' as const, text: '', list: makeListDraft([value, value]), removed: false }];
+  })] }));
+  expect(await inspector.save()).toBe(true); expect(db.commits).toBe(1);
+  await queries.run(scope, 'MATCH (n) RETURN n', '{}', { nodes: 100, relationships: 100 }); queries.select({ kind, elementId }); inspector.begin();
+  const draft = inspector.getSnapshot().draft!, properties = (kind === 'node' ? db.nodes.get(elementId) : db.edges.get(elementId))!.properties;
+  for (const type of pointTypes) {
+    const value = properties[type]; expect(neo4j.isPoint(value)).toBe(true);
+    expect(String(value.srid)).toBe(String(pointSystems[type].srid));
+    expect(value.x).toBe(12.123456789012344); expect(value.y).toBe(-55.5);
+    expect(value.z).toBe(pointSystems[type].dimensions === 3 ? 100.25 : undefined);
+    expect(draft.rows.find((row) => row.key === type)?.point).toEqual(makePointDraft(value));
+    expect(draft.rows.find((row) => row.key === `${type}List`)?.list?.elementType).toBe(type);
+  }
+  const name = draft.rows.find((row) => row.key === 'name')!;
+  inspector.property(name.id, { text: 'Scalar only' }); expect(await inspector.save()).toBe(true);
+  expect(db.calls.at(-1)?.parameters.patch).toEqual({ name: 'Scalar only' });
+  const current = (kind === 'node' ? db.nodes.get(elementId) : db.edges.get(elementId))!.properties;
+  for (const type of pointTypes) { expect(current[type]).toBe(properties[type]); expect(current[`${type}List`]).toBe(properties[`${type}List`]); }
+});
+
+it('retains invalid/rejected point drafts, protects navigation and detects concurrent point edits', async () => {
+  const { db, inspector, queries } = await setup();
+  const row = inspector.getSnapshot().draft!.rows.find((row) => row.key === 'point')!;
+  inspector.property(row.id, { point: { ...row.point!, y: '91' } });
+  expect(await inspector.save()).toBe(false); expect(db.calls).toHaveLength(0);
+  queries.select({ kind: 'node', elementId: 'b' }); expect(inspector.getSnapshot().navigation).toBe('change selection'); await inspector.resolveNavigation('cancel');
+  inspector.property(row.id, { point: { ...row.point!, y: '60' } }); db.controls.failure = 'constraint';
+  expect(await inspector.save()).toBe(false); expect(db.nodes.get('a')!.properties.point.y).toBe(55.5);
+  expect(inspector.getSnapshot().draft!.rows.find((item) => item.id === row.id)?.point?.y).toBe('60');
+  db.controls.failure = null;
+  db.controls.beforeRead = () => { const previous = db.nodes.get('a')!; db.nodes.set('a', node('a', previous.labels, { ...previous.properties, point: new neo4j.types.Point(4326, 12.5, 65) })); };
+  expect(await inspector.save()).toBe(false); expect(inspector.getSnapshot().message).toContain('changed in the database'); expect(db.commits).toBe(0);
+});
+
+it('wraps and unwraps point drafts without changing row identity and applies explicit CRS/dimension changes', async () => {
+  const { inspector } = await setup();
+  const row = inspector.getSnapshot().draft!.rows.find((row) => row.key === 'point')!;
+  inspector.propertyType(row.id, 'PointWGS843D');
+  let current = inspector.getSnapshot().draft!.rows.find((item) => item.id === row.id)!;
+  expect(current.type).toBe('PointWGS843D'); expect(current.point).toEqual({ x: '12.5', y: '55.5', z: '' });
+  inspector.property(row.id, { point: { ...current.point!, z: '42' } }); inspector.propertyType(row.id, 'List');
+  current = inspector.getSnapshot().draft!.rows.find((item) => item.id === row.id)!;
+  expect(current.list?.entries[0]?.point?.z).toBe('42');
+  inspector.propertyType(row.id, 'PointCartesian3D'); current = inspector.getSnapshot().draft!.rows.find((item) => item.id === row.id)!;
+  expect(current.type).toBe('PointCartesian3D'); expect(current.point?.z).toBe('42');
+  inspector.propertyType(row.id, 'PointCartesian2D'); expect(inspector.getSnapshot().draft!.rows.find((item) => item.id === row.id)?.point?.z).toBe('');
 });

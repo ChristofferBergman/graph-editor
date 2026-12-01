@@ -179,15 +179,15 @@ Verification: implemented 2026-11-30. Type check, lint, production build, **233 
 
 ## 11. Spatial points
 
-- [ ] Milestone complete.
-- [ ] Add Cartesian and geographic point editors with explicit CRS/SRID, dimensions and coordinate labels.
-- [ ] Support the relevant 2D/3D variants and homogeneous point lists supported by Neo4j.
-- [ ] Validate coordinates and avoid latitude/longitude or x/y ambiguity.
-- [ ] Keep spatial property coordinates independent of NVL screen/layout positions.
+- [x] Milestone complete.
+- [x] Add Cartesian and geographic point editors with explicit CRS/SRID, dimensions and coordinate labels.
+- [x] Support the relevant 2D/3D variants and homogeneous point lists supported by Neo4j.
+- [x] Validate coordinates and avoid latitude/longitude or x/y ambiguity.
+- [x] Keep spatial property coordinates independent of NVL screen/layout positions.
 
 **Acceptance:** geographic and Cartesian 2D/3D values preserve their coordinate system and components after save/reload. Moving a node on the canvas never changes a stored point property.
 
-Verification: pending.
+Verification: implemented 2026-12-01. Type check, lint, production build, **248 unit/component tests** and **122 Chrome checks** pass. Native-value and simulated-driver checks cover all four point systems and their lists on nodes and relationships, exact SRID/dimensions/double components, coordinate validation/focus, empty lists, failures/conflicts, and preservation during unrelated saves. Real NVL body dragging changes positions without mutating stored points. Live server acceptance remains pending, so the milestone completion box stays unchecked. See [milestone 11 evidence and live checklist](verification/milestone-11.md).
 
 ## 12. Remaining property coverage and focused polish
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useSyncExternalStore } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NeedleThemeProvider } from '@neo4j-ndl/react/theme';
 import { Inspector } from './Inspector';
 import { InspectorDialogs } from './InspectorDialogs';
@@ -31,7 +31,7 @@ it('keeps text edits local, Cancel restores canonical values, and Save submits t
   const { db } = await setup();
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(screen.getByLabelText('Value for name'), { target: { value: 'Discard me' } });
-  expect(db.calls).toHaveLength(0); expect(screen.getByText('Point · Read only (preserved)')).toBeTruthy();
+  expect(db.calls).toHaveLength(0); expect(screen.getByText('Bytes · Read only (preserved)')).toBeTruthy();
   expect(screen.getByLabelText<HTMLInputElement>('Value for date').value).toBe('2026-11-27');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.getByText('"Alice"')).toBeTruthy();
@@ -43,10 +43,10 @@ it('keeps text edits local, Cancel restores canonical values, and Save submits t
 });
 it('marks unsupported properties for explicit removal and restores them without changing the value', async () => {
   await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove point' }));
-  expect(screen.getByRole('button', { name: 'Restore point' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Restore point' }));
-  expect(screen.getByText('Point · Read only (preserved)')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove bytes' }));
+  expect(screen.getByRole('button', { name: 'Restore bytes' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Restore bytes' }));
+  expect(screen.getByText('Bytes · Read only (preserved)')).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
 });
 it('keeps the target intact until deletion confirmation and cancels without a mutation', async () => {
@@ -157,4 +157,39 @@ it('changes list element types to temporal types and keeps invalid entries local
   fireEvent.click(screen.getByRole('button', { name: 'Move entry 2 up in list' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
   expect(db.nodes.get('a')!.properties.list.map((v: { nanosecond: unknown }) => String(v.nanosecond))).toEqual(['999999999', '15']);
+});
+
+it('labels geographic axes, focuses invalid latitude and saves only the corrected point', async () => {
+  const { db } = await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const group = within(screen.getByRole('group', { name: 'Value for point' }));
+  expect(group.getByText('CRS: wgs-84 · SRID 4326 · 2D')).toBeTruthy();
+  const latitude = group.getByLabelText<HTMLInputElement>('Latitude (degrees)');
+  expect(group.getByLabelText<HTMLInputElement>('Longitude (degrees)').value).toBe('12.5');
+  fireEvent.change(latitude, { target: { value: '91' } }); fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(document.activeElement).toBe(latitude)); expect(db.calls).toHaveLength(0);
+  fireEvent.change(latitude, { target: { value: '60.12345678901234' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(Object.keys(db.calls[1]!.parameters.patch as object)).toEqual(['point']);
+  expect(db.nodes.get('a')!.properties.point.y).toBe(60.12345678901234);
+});
+
+it('adds/reorders point list entries and distinguishes an empty point list from a removed property', async () => {
+  const { db } = await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('combobox', { name: 'Element type for list' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Point: Cartesian 3D' }));
+  const first = within(screen.getByRole('group', { name: 'Entry 1 for list' }));
+  for (const label of ['X', 'Y', 'Z']) fireEvent.change(first.getByLabelText(label), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add entry to list' }));
+  const second = within(screen.getByRole('group', { name: 'Entry 2 for list' })); expect(document.activeElement).toBe(second.getByLabelText('X'));
+  for (const label of ['X', 'Y', 'Z']) fireEvent.change(second.getByLabelText(label), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Move entry 2 up in list' }));
+  expect(within(screen.getByRole('group', { name: 'Entry 1 for list' })).getByLabelText<HTMLInputElement>('Z').value).toBe('2');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(db.nodes.get('a')!.properties.list.map((point: { z: number }) => point.z)).toEqual([2, 1]);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove entry 2 from list' })); fireEvent.click(screen.getByRole('button', { name: 'Remove entry 1 from list' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved inspector changes.');
+  expect(db.nodes.get('a')!.properties.list).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' })); fireEvent.click(screen.getByRole('button', { name: 'Remove list' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); expect(db.nodes.get('a')!.properties.list).toEqual([]); expect(db.commits).toBe(2);
 });

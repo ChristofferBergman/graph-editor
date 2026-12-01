@@ -1,14 +1,18 @@
-import { int, isInt, isDuration } from 'neo4j-driver';
+import { int, isInt, isDuration, isPoint } from 'neo4j-driver';
 import { propertyDisplay } from './propertyDisplay';
 import { temporalType, temporalTypes, parseTemporal, durationText } from './temporalCodec';
 import type { TemporalType } from './temporalCodec';
+import { pointTypes, pointType, isPointType, makePointDraft, parsePoint, pointSystems } from './pointCodec';
+import type { PointType, PointDraft } from './pointCodec';
+import { parseFiniteNumber } from './numberCodec';
 
 export type PrimitiveType = 'String' | 'Boolean' | 'Integer' | 'Float';
 export const primitiveTypes: PrimitiveType[] = ['String', 'Boolean', 'Integer', 'Float'];
-export type ScalarType = PrimitiveType | TemporalType;
-export const scalarTypes: ScalarType[] = [...primitiveTypes, ...temporalTypes];
+export type ScalarType = PrimitiveType | TemporalType | PointType;
+export const scalarTypes: ScalarType[] = [...primitiveTypes, ...temporalTypes, ...pointTypes];
 export type EditableType = ScalarType | 'List';
-export interface ListDraft { elementType: ScalarType; entries: { id: string; text: string }[]; nextEntry: number }
+export interface ScalarDraft { text: string; point?: PointDraft }
+export interface ListDraft { elementType: ScalarType; entries: (ScalarDraft & { id: string })[]; nextEntry: number }
 export function listElementType(value: unknown): ScalarType | null {
   if (!Array.isArray(value)) return null;
   if (!value.length) return 'String';
@@ -23,7 +27,7 @@ function scalarType(value: unknown): ScalarType | 'Unsupported' {
   if (typeof value === 'boolean') return 'Boolean';
   if (isInt(value)) return 'Integer';
   if (typeof value === 'number' && Number.isFinite(value)) return 'Float';
-  return temporalType(value) ?? 'Unsupported';
+  return temporalType(value) ?? pointType(value) ?? 'Unsupported';
 }
 export function editableType(value: unknown): EditableType | 'Unsupported' {
   return Array.isArray(value) && listElementType(value) ? 'List' : scalarType(value);
@@ -31,12 +35,12 @@ export function editableType(value: unknown): EditableType | 'Unsupported' {
 export function makeListDraft(values: unknown[]): ListDraft {
   const elementType = listElementType(values);
   if (!elementType) throw new Error('Choose a homogeneous supported list without null or nested values.');
-  return { elementType, entries: values.map((value, i) => ({ id: String(i), text: editText(value) })), nextEntry: values.length };
+  return { elementType, entries: values.map((value, i) => ({ id: String(i), ...makeScalarDraft(value) })), nextEntry: values.length };
 }
 export function parseList(list: ListDraft): unknown[] {
   if (!scalarTypes.includes(list.elementType)) throw new Error('Choose a supported list element type.');
   return Array.from(list.entries, (entry, i) => {
-    try { return parseProperty(list.elementType, entry?.text); }
+    try { return parseProperty(list.elementType, entry?.text, entry?.point); }
     catch (error) { throw new Error(`Entry ${i + 1}: ${error instanceof Error ? error.message : 'Check this value.'}`, { cause: error }); }
   });
 }
@@ -44,7 +48,16 @@ export function editText(value: unknown): string {
   if (isDuration(value)) return durationText(value);
   return typeof value === 'string' ? value : Object.is(value, -0) ? '-0' : String(value);
 }
-export function parseProperty(type: ScalarType, text: string): unknown {
+export function makeScalarDraft(value: unknown): ScalarDraft {
+  const type = editableType(value);
+  return { text: type === 'List' || type === 'Unsupported' ? '' : editText(value), ...(isPointType(type) ? { point: makePointDraft(value) } : {}) };
+}
+export function changeScalarType(draft: ScalarDraft, type: ScalarType): ScalarDraft {
+  if (isPointType(type)) return { text: draft.text, point: { ...(draft.point ?? makePointDraft()), ...(pointSystems[type].dimensions === 2 ? { z: '' } : {}) } };
+  return { text: type === 'Boolean' && draft.text !== 'true' && draft.text !== 'false' ? 'false' : draft.text };
+}
+export function parseProperty(type: ScalarType, text: string, point?: PointDraft): unknown {
+  if (isPointType(type)) return parsePoint(type, point ?? makePointDraft());
   if (typeof text !== 'string') throw new Error('Enter one value; null, nested lists and maps are not property list entries.');
   if (type === 'String') return text;
   if (type === 'Boolean') {
@@ -59,14 +72,14 @@ export function parseProperty(type: ScalarType, text: string): unknown {
     if (value < -(1n << 63n) || value > (1n << 63n) - 1n) throw new Error('Signed 64-bit integer must be between -9223372036854775808 and 9223372036854775807.');
     return int(value.toString());
   }
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed) || !Number.isFinite(Number(trimmed))) throw new Error('Enter a finite floating-point number.');
-  return Number(trimmed);
+  return parseFiniteNumber(trimmed);
 }
 
 /** Equality for observed-conflict checks, without converting native values to JSON. */
 export function propertyEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (isInt(a) || isInt(b)) return isInt(a) && isInt(b) && a.equals(b);
+  if (isPoint(a) || isPoint(b)) return isPoint(a) && isPoint(b) && String(a.srid) === String(b.srid) && Object.is(a.x, b.x) && Object.is(a.y, b.y) && Object.is(a.z ?? undefined, b.z ?? undefined);
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => propertyEqual(item, b[index]));
   if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {
     if (!ArrayBuffer.isView(a) || !ArrayBuffer.isView(b) || a.constructor !== b.constructor || a.byteLength !== b.byteLength) return false;

@@ -117,6 +117,8 @@ footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 .canvas-empty { pointer-events: none; }
 .canvas-empty button { pointer-events: auto; }
 .inspector-form { display: grid; gap: 12px; }
+/* Needle positions the portaled popup and caps it to the available viewport space. */
+.ndl-combobox-listbox:is([aria-label^='Type for '], [aria-label^='Element type for ']) { max-height: none; min-height: 0; }
 .draft-labels { display: flex; flex-wrap: wrap; gap: 6px; }
 .draft-labels .label-chip { display: inline-flex; align-items: center; gap: 4px; }
 .draft-property { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
@@ -125,6 +127,8 @@ footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 .list-entries { min-width: 0; display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
 .list-entries li { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .list-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.point-editor { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.point-editor legend { overflow-wrap: anywhere; padding: 0 4px; }
 .native-property, .entity-id { overflow-wrap: anywhere; white-space: pre-wrap; }
 .inspector-feedback { padding: 10px; margin-bottom: 12px; background: var(--canvas); border-radius: 6px; }
 .inspector-feedback > * + * { margin-top: 8px; }

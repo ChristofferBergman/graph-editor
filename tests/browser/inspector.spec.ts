@@ -50,7 +50,7 @@ test('edits primitives and labels in a local draft, preserves native values, and
   await setup(page); await editNode(page);
   const inspector = panel(page);
   await expect(inspector.getByLabel('Value for exact', { exact: true })).toHaveValue('9223372036854775807');
-  await expect(inspector.getByText('Point · Read only (preserved)', { exact: true })).toBeVisible();
+  await expect(inspector.getByText('Bytes · Read only (preserved)', { exact: true })).toBeVisible();
   await inspector.getByLabel('Value for name', { exact: true }).fill('Alicia');
   await inspector.getByLabel('Value for exact', { exact: true }).fill('-9223372036854775808');
   await inspector.getByRole('checkbox', { name: 'Value for flag', exact: true }).check();
@@ -381,4 +381,87 @@ test('temporal errors focus visible fields, retain failed drafts and honor Cance
   expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
   await inspector.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await page.evaluate(() => String(window.__editTest.nodes.get('a')!.properties.date))).toBe('2026-11-27');
+});
+
+const pointCases = [
+  { key: 'cartesian2D', label: 'Point: Cartesian 2D', crs: 'cartesian', srid: 7203, axes: ['X', 'Y'], coordinates: ['12.123456789012345', '-55.5'] },
+  { key: 'cartesian3D', label: 'Point: Cartesian 3D', crs: 'cartesian-3d', srid: 9157, axes: ['X', 'Y', 'Z'], coordinates: ['12.123456789012345', '-55.5', '100.25'] },
+  { key: 'geographic2D', label: 'Point: WGS-84 2D', crs: 'wgs-84', srid: 4326, axes: ['Longitude (degrees)', 'Latitude (degrees)'], coordinates: ['12.123456789012345', '-55.5'] },
+  { key: 'geographic3D', label: 'Point: WGS-84 3D', crs: 'wgs-84-3d', srid: 4979, axes: ['Longitude (degrees)', 'Latitude (degrees)', 'Height (meters)'], coordinates: ['12.123456789012345', '-55.5', '100.25'] },
+];
+async function addPoint(page: Page, entry: typeof pointCases[number], list: boolean) {
+  const inspector = panel(page), key = entry.key + (list ? 'List' : '');
+  await inspector.getByRole('button', { name: 'Add property', exact: true }).click();
+  await inspector.getByLabel(/Key for property/).last().fill(key); await chooseType(page, key, list ? 'List' : entry.label);
+  if (list) {
+    await inspector.getByRole('combobox', { name: `Element type for ${key}`, exact: true }).click();
+    await page.getByRole('option', { name: entry.label, exact: true }).click();
+  }
+  for (let i = 0; i < (list ? 2 : 1); i++) {
+    if (i) await inspector.getByRole('button', { name: `Add entry to ${key}`, exact: true }).click();
+    const group = inspector.getByRole('group', { name: list ? `Entry ${i + 1} for ${key}` : `Value for ${key}`, exact: true });
+    await expect(group.getByText(`CRS: ${entry.crs} · SRID ${entry.srid} · ${entry.axes.length}D`, { exact: true })).toBeVisible();
+    for (const [j, axis] of entry.axes.entries()) await group.getByLabel(axis, { exact: true }).fill(entry.coordinates[j]!);
+  }
+}
+for (const kind of ['node', 'relationship'] as const) test(`point scalars and lists on a ${kind} preserve CRS, dimensions and coordinates through a query reload`, async ({ page }) => {
+  await setup(page); const inspector = panel(page);
+  if (kind === 'node') await editNode(page);
+  else { await selectRelationship(page); await inspector.getByRole('button', { name: 'Edit', exact: true }).click(); }
+  for (const entry of pointCases) { await addPoint(page, entry, false); await addPoint(page, entry, true); }
+  expect(await inspector.getByRole('form', { name: 'Entity draft' }).evaluate((form) => form.scrollWidth <= form.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath(`${kind}-point-draft.png`) });
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click(); await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(({ kind, keys }) => {
+    const p = (kind === 'node' ? window.__editTest.nodes.get('a')! : window.__editTest.edges.get('r')!).properties;
+    const point = (v: { srid: unknown; x: number; y: number; z?: number }) => ({ srid: String(v.srid), coordinates: [v.x, v.y, ...(v.z === undefined ? [] : [v.z])] });
+    return keys.map((key) => ({ scalar: point(p[key]), list: p[`${key}List`].map(point) }));
+  }, { kind, keys: pointCases.map((entry) => entry.key) })).toEqual(pointCases.map((entry) => {
+    const value = { srid: String(entry.srid), coordinates: entry.coordinates.map(Number) }; return { scalar: value, list: [value, value] };
+  }));
+  await run(page);
+  if (kind === 'node') await editNode(page);
+  else { await selectRelationship(page); await inspector.getByRole('button', { name: 'Edit', exact: true }).click(); }
+  for (const entry of pointCases) for (const [j, axis] of entry.axes.entries()) {
+    // Coordinates are native doubles; rereads use their shortest round-trip decimal.
+    const canonical = String(Number(entry.coordinates[j]!));
+    await expect(inspector.getByRole('group', { name: `Value for ${entry.key}`, exact: true }).getByLabel(axis, { exact: true })).toHaveValue(canonical);
+    await expect(inspector.getByRole('group', { name: `Entry 1 for ${entry.key}List`, exact: true }).getByLabel(axis, { exact: true })).toHaveValue(canonical);
+  }
+  await inspector.getByLabel('Value for name', { exact: true }).fill('Point values unchanged');
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click(); await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.calls.at(-1)?.parameters.patch)).toEqual({ name: 'Point values unchanged' });
+});
+
+test('point coordinate errors are visible and focused; a failed save retains the draft and Cancel restores committed data', async ({ page }) => {
+  await setup(page); await editNode(page); const inspector = panel(page);
+  const group = inspector.getByRole('group', { name: 'Value for point', exact: true }), latitude = group.getByLabel('Latitude (degrees)', { exact: true });
+  await latitude.fill('91'); await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(latitude).toBeFocused(); await expect(latitude).toBeInViewport();
+  await expect(group.getByText('Latitude must be between -90 and 90 degrees.', { exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
+  await page.screenshot({ path: test.info().outputPath('point-validation.png') });
+  await latitude.fill('60.12345678901234'); await page.evaluate(() => { window.__editTest.controls.failure = 'constraint'; });
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click(); await expect(inspector.getByRole('alert')).toContainText('constraint');
+  await expect(latitude).toHaveValue('60.12345678901234'); expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await inspector.getByRole('button', { name: 'Cancel', exact: true }).click(); expect(await page.evaluate(() => window.__editTest.nodes.get('a')!.properties.point.y)).toBe(55.5);
+});
+
+test('dragging a node changes its NVL position without changing its stored point or issuing a mutation', async ({ page }) => {
+  await setup(page);
+  const before = await page.evaluate(() => {
+    const p = window.__editTest.nodes.get('a')!.properties.point, node = window.__Nvl_dumpNodes('workspace').find((n) => n.id === 'node:a')!;
+    return { point: { srid: String(p.srid), x: p.x, y: p.y, z: p.z }, x: node.x ?? 0, y: node.y ?? 0 };
+  });
+  const a = await point(page, 'a'); await page.mouse.move(a.x, a.y); await page.mouse.down();
+  await page.mouse.move(a.x - 100, a.y - 50, { steps: 15 }); await page.mouse.up();
+  await expect.poll(() => page.evaluate((before) => {
+    const n = window.__Nvl_dumpNodes('workspace').find((n) => n.id === 'node:a')!;
+    return Math.hypot((n.x ?? 0) - before.x, (n.y ?? 0) - before.y);
+  }, before)).toBeGreaterThan(30);
+  expect(await page.evaluate(() => {
+    const p = window.__editTest.nodes.get('a')!.properties.point; return { srid: String(p.srid), x: p.x, y: p.y, z: p.z };
+  })).toEqual(before.point);
+  expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
 });

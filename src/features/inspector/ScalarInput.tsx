@@ -2,11 +2,15 @@ import { TextInput } from '@neo4j-ndl/react/text-input';
 import { Checkbox } from '@neo4j-ndl/react/checkbox';
 import type { ScalarType } from './propertyCodec';
 import { temporalHelp } from './temporalCodec';
+import { isPointType } from './pointCodec';
+import type { PointDraft, PointErrors } from './pointCodec';
+import { PointEditor } from './PointEditor';
 
 /** Shared scalar/list-entry input; all parsing stays in the codec. */
-export function ScalarInput({ type, text, label, error, disabled, onChange }: {
-  type: ScalarType; text: string; label: string; error?: string; disabled: boolean; onChange: (text: string) => void;
+export function ScalarInput({ type, text, point, label, error, pointErrors, disabled, onChange, onPointChange }: {
+  type: ScalarType; text: string; point?: PointDraft; label: string; error?: string; pointErrors?: PointErrors; disabled: boolean; onChange: (text: string) => void; onPointChange: (point: PointDraft) => void;
 }) {
+  if (isPointType(type)) return <PointEditor type={type} point={point} label={label} errors={pointErrors} disabled={disabled} onChange={onPointChange} />;
   return type === 'Boolean'
     ? <Checkbox label={label} isChecked={text === 'true'} isDisabled={disabled} onChange={(event) => onChange(String(event.target.checked))} />
     : <TextInput label={label} value={text} isFluid size="small" isDisabled={disabled} errorText={error}

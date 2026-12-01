@@ -15,6 +15,9 @@ import { ScalarInput } from './ScalarInput';
 import { temporalLabel } from './temporalCodec';
 import { ListEditor } from './ListEditor';
 import type { EditableType } from './propertyCodec';
+import { isPointType, pointSystems } from './pointCodec';
+
+function typeLabel(type: EditableType) { return isPointType(type) ? pointSystems[type].label : temporalLabel(type); }
 
 export function InspectorForm({ state, controller, catalog }: { state: InspectorState; controller: InspectorController; catalog: CatalogState }) {
   const draft = state.draft;
@@ -49,10 +52,10 @@ export function InspectorForm({ state, controller, catalog }: { state: Inspector
           {row.type === 'Unsupported' ? <><span className="property-type">{display.type} · Read only (preserved)</span><p className="native-property">{display.text}</p></>
             : <>
               <Combobox label={`Type for ${name}`} isMulti={false} isSearchable={false} isFluid size="small" isDisabled={disabled}
-                options={types.map((type) => ({ value: type, label: temporalLabel(type) }))} value={{ value: row.type, label: temporalLabel(row.type) }}
+                options={types.map((type) => ({ value: type, label: typeLabel(type) }))} value={{ value: row.type, label: typeLabel(row.type) }}
                 onChange={(option) => { if (option) controller.propertyType(row.id, option.value); }} />
               {row.type === 'List' && row.list ? <ListEditor name={name} list={row.list} errors={errors.properties.get(row.id)} disabled={disabled} onChange={(list) => controller.property(row.id, { list })} />
-                : row.type !== 'List' && <ScalarInput type={row.type} text={row.text} label={`Value for ${name}`} error={errors.properties.get(row.id)?.value} disabled={disabled} onChange={(text) => controller.property(row.id, { text })} />}
+                : row.type !== 'List' && <ScalarInput type={row.type} text={row.text} point={row.point} label={`Value for ${name}`} error={errors.properties.get(row.id)?.value} pointErrors={errors.properties.get(row.id)?.point} disabled={disabled} onChange={(text) => controller.property(row.id, { text })} onPointChange={(point) => controller.property(row.id, { point })} />}
             </>}
         </>}
         <OutlinedButton size="small" isDisabled={disabled} htmlAttributes={{ 'aria-label': row.removed ? `Restore ${name}` : `Remove ${name}` }} onClick={() => row.originalKey === null ? controller.update((current) => ({ ...current, rows: current.rows.filter((item) => item.id !== row.id) })) : controller.property(row.id, { removed: !row.removed })}>{row.removed ? 'Restore property' : 'Remove property'}</OutlinedButton>

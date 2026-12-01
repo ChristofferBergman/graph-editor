@@ -19,7 +19,7 @@ it.each([
 it.each([
   ['mixed primitives', [true, 'false']], ['mixed numbers', [neo4j.int(1), 1]], ['null', [null]],
   ['nested list', [[1]]], ['map', [{}]], ['sparse', Array(2)], ['nonfinite', [Infinity]],
-  ['mixed temporal types', [new neo4j.types.Date(2026, 11, 30), new neo4j.types.LocalTime(12, 30, 0, 0)]], ['spatial', [new neo4j.types.Point(4326, 12, 55)]],
+  ['mixed temporal types', [new neo4j.types.Date(2026, 11, 30), new neo4j.types.LocalTime(12, 30, 0, 0)]], ['mixed point systems', [new neo4j.types.Point(4326, 12, 55), new neo4j.types.Point(7203, 12, 55)]],
 ])('keeps %s arrays read only without normalizing their contents', (_name, value) => {
   expect(editableType(value)).toBe('Unsupported');
   expect(() => makeListDraft(value as unknown[])).toThrow('homogeneous');
