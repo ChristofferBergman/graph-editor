@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { openQueryDetails } from './queryDetails';
 
 async function connect(page: Page, flags = '') {
   await page.goto(`/tests/browser/fixtures/query.html?explore${flags}`);
@@ -39,6 +40,7 @@ test('loads independent catalog sections, retries metadata, samples exact labels
   await catalog.getByRole('button', { name: 'Refresh node labels' }).click();
   const oddLabel = 'Odd` \\u0060 label';
   await catalog.getByRole('button', { name: oddLabel, exact: true }).click();
+  await openQueryDetails(page);
   await expect(page.getByText(`Label sample: ${oddLabel} (up to 25 nodes)`)).toBeVisible();
   expect(await page.evaluate(() => window.__queryTestCalls[0])).toMatchObject({ mode: 'READ', parameters: { label: oddLabel } });
   expect(await page.getByLabel('Cypher query').inputValue()).toBe('MATCH (n) RETURN n LIMIT 25');
@@ -145,11 +147,15 @@ test('targets context actions, reveals visible-endpoint edges in both scopes and
 
 test('offers higher-limit retry and ignores an expansion that completes after dismissal', async ({ page }) => {
   await connect(page, '&slow'); await run(page);
+  await openQueryDetails(page);
   await page.getByText('Exploration limits', { exact: true }).click();
   await page.getByLabel('Maximum exploration nodes').fill('3');
   await page.getByLabel('Maximum exploration relationships').fill('2');
   await page.getByRole('button', { name: 'Apply exploration limits' }).click();
-  const alice = await point(page, 'a'); await page.mouse.dblclick(alice.x, alice.y);
+  // Restore canvas space after editing limits; keep the existing camera.
+  await page.getByTestId('query-details').locator(':scope > summary').click();
+  await nodeMenu(page, 'a');
+  await page.getByRole('menuitem', { name: 'Expand', exact: true }).click();
   await expect(page.getByText(/Exploration display limit reached/)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpRelationships('workspace').length)).toBe(2);
   await page.getByLabel('Maximum exploration nodes').fill('100');
@@ -171,6 +177,7 @@ for (const scope of ['canvas', 'node'] as const) {
     await connect(page, '&dense'); await run(page);
     await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(30);
     const limits = page.getByText('Exploration limits', { exact: true });
+    await openQueryDetails(page);
     await limits.click();
     await page.getByLabel('Maximum exploration nodes').fill('1');
     await page.getByLabel('Maximum exploration relationships').fill('1');

@@ -6,7 +6,9 @@ Connect to Neo4j from the editor’s connection dialog. Setup, GitHub Pages depl
 
 Enter one statement and choose **Run**, or press **Ctrl/⌘ + Enter**. Language directives and query text are preserved. Browser colon commands and multi-statement scripts are outside this release's scope.
 
-Open **Parameters and display limits** to supply an optional JSON object and change the default display budget of 1,000 nodes / 5,000 relationships. Ordinary JSON values are supported; non-finite numbers and integers outside ±9007199254740991 are rejected. For a larger precise integer, use a Cypher literal. Advanced driver-native parameter editors are deferred.
+**Query details** starts collapsed so the graph has more room while the Cypher field keeps its height. Expand it to see parameters, display/exploration limits, query help, detailed result messages and exploration feedback. A compact completion/progress label remains in the collapsed row. Errors, incomplete views, missing endpoints and available exploration follow-up actions expand the section automatically. You can collapse it again; opening/closing it preserves the query, parameters and display limits without executing a statement.
+
+Inside Query details, open **Parameters and display limits** to supply an optional JSON object and change the default display budget of 1,000 nodes / 5,000 relationships. Ordinary JSON values are supported; non-finite numbers and integers outside ±9007199254740991 are rejected. For a larger precise integer, use a Cypher literal. Advanced driver-native parameter editors are deferred.
 
 Nodes, relationships, paths, and graph entities nested in lists/maps are rendered. Relationship-only results load missing endpoint nodes through separate, parameterized reads. Mixed results identify omitted values; scalar-only, empty, and write-only results show the relevant success notice and available update counts. Successful queries replace the graph. Failed queries retain the previous successful graph and the entered query for correction.
 
@@ -18,7 +20,7 @@ The graph uses a live force-directed layout: dragging a node influences its neig
 
 ## Catalog, exploration and inspection
 
-The database catalog loads labels and relationship types independently, with a refresh button for each. Clicking a label replaces the graph with up to 25 nodes of that exact label, subject to the current display budget. The sample is identified in the status area; it leaves your query text and parameters intact. Labels have stable colors shared by the catalog, graph and inspector.
+The database catalog loads labels and relationship types independently, with a refresh button for each. Clicking a label replaces the graph with up to 25 nodes of that exact label, subject to the current display budget. The sample is identified in Query details; it leaves your query text and parameters intact. Labels have stable colors shared by the catalog, graph and inspector.
 
 Select a node or relationship to inspect its labels or type, exact `elementId`, properties and directed endpoints. Values carry type indicators; choose **Edit** to open a local draft. Integers retain all 64 bits; temporal, spatial, list and byte values have presentation formatters. Unrecognized native values stay intact and are identified as unsupported.
 

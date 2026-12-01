@@ -30,6 +30,8 @@ Users can submit any individual Cypher statement the connected server accepts, i
 
 Support a basic optional parameter map so queries containing parameters can run. Input validation of that map happens before submission; specialized temporal/spatial parameter editors are deferred.
 
+Prioritize the graph canvas and preserve the Cypher field's height. Group the controls and messages between them into a single Query details section, collapsed initially: parameters/display limits, query instructions, detailed query status and exploration feedback/limits. Keep a compact progress/completion label visible. Expand automatically for errors, incomplete results, missing endpoints or exploration follow-up actions. Collapsing details must preserve draft query/settings and must not run a query or reset the graph/camera. The central column and independently scrolling inspector fit smaller desktop viewports without a fixed 640-pixel content floor.
+
 | Outcome | Required behavior |
 | --- | --- |
 | Nodes, relationships, or paths returned | Extract and display graph entities, including entities nested in lists or maps. Deduplicate by entity identity. |

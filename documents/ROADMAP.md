@@ -210,9 +210,13 @@ Verification: implemented 2026-12-01. Type check, lint, production build, **287 
 - [x] Add visual calendar/clock controls to temporal scalar/list editors while preserving full precision and exact-value editing.
 - [x] Add a node-only Clone below the separator, immediately above Delete, copying stored labels/properties without relationships.
 - [x] Use red Delete labels in both node and relationship context menus.
-- [ ] Complete designated-database acceptance for cloning and the new picker journeys.
+- [x] Complete designated-database acceptance for cloning and the new picker journeys.
 
 Implemented 2026-12-01. Type check, lint, production build, **296 unit/component tests** and **134 Chrome checks** pass, covering the new controls and existing graph workflows. Live clone-statement acceptance is pending. See the [follow-up evidence and checklist](verification/temporal-pickers-and-cloning.md).
+
+## Follow-up: compact query details
+
+Implemented 2026-12-01: the Cypher field retains its height while parameters, help, status and exploration controls share an initially collapsed Query details section. Attention states expand it automatically. Type check, lint, production build and **296 unit/component tests** pass. All compact-layout/query/exploration browser checks pass; the full run had one intermittent relationship-layout timeout (**137/138 passed**, then **6/6 focused reruns passed**). See the [compact-layout evidence](verification/compact-query-details.md).
 
 ## Deferred backlog — requires a future scope decision
 

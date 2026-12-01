@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { openQueryDetails } from './queryDetails';
 
 async function run(page: Page, text: string) {
   await page.getByLabel('Cypher query').fill(text);
@@ -19,6 +20,7 @@ test.beforeEach(async ({ page }) => {
 
 test('renders nested graph results in real NVL and preserves them after syntax/partial-stream errors', async ({ page }) => {
   await run(page, 'MATCH (n) RETURN n');
+  await openQueryDetails(page);
   await expect(page.getByText('2 nodes and 1 relationship displayed.', { exact: false })).toBeVisible();
   await expect(page.getByText('Other returned values were omitted from the graph.')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
@@ -87,6 +89,7 @@ test('keeps user zoom after wheel zoom, pan and node drag, with Fit graph still 
 
 test('shows scalar, empty and write-only outcomes as successful and clears the graph', async ({ page }) => {
   await run(page, 'MATCH (n) RETURN n');
+  await openQueryDetails(page);
   await run(page, 'RETURN 42 AS answer');
   await expect(page.getByText('This result cannot be shown as a graph.', { exact: false })).toBeVisible();
   expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace'))).toHaveLength(0);
@@ -99,6 +102,7 @@ test('shows scalar, empty and write-only outcomes as successful and clears the g
 });
 
 test('validates parameters, submits directives unchanged, and reports explicit display limits', async ({ page }) => {
+  await openQueryDetails(page);
   await page.getByText('Parameters and display limits', { exact: true }).click();
   await page.getByLabel('Parameters (JSON object)').fill('{"n":9007199254740993}');
   await run(page, 'RETURN $n');
@@ -115,6 +119,70 @@ test('validates parameters, submits directives unchanged, and reports explicit d
   await expect(page.getByText(/Display limit reached/)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
   await page.screenshot({ path: test.info().outputPath('display-limit.png') });
+});
+
+test('collapses query details on a small display while preserving the editor, viewport and parameters', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const details = page.getByTestId('query-details'), query = page.getByLabel('Cypher query'), canvas = page.getByTestId('workspace-canvas');
+  await expect(details).toHaveJSProperty('open', false);
+  const editor = await query.boundingBox();
+  if (!editor) throw new Error('Missing editor');
+  await run(page, 'MATCH (n) RETURN n');
+  await expect(details).toHaveJSProperty('open', false);
+  await expect(page.getByText('Other returned values were omitted from the graph.')).toBeHidden();
+  const initialScale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(initialScale * 0.8, 6);
+  const scale = await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'));
+  const calls = await page.evaluate(() => window.__queryTestCalls.length);
+  const closed = await canvas.boundingBox();
+  if (!closed) throw new Error('Missing canvas');
+  expect(closed.height).toBeGreaterThanOrEqual(300);
+  expect(closed.y + closed.height).toBeLessThanOrEqual(721);
+  const summary = details.locator(':scope > summary');
+  await summary.focus(); await page.keyboard.press('Enter');
+  await expect(details).toHaveJSProperty('open', true);
+  await expect(page.getByText('Other returned values were omitted from the graph.')).toBeVisible();
+  await page.getByText('Parameters and display limits', { exact: true }).click();
+  await page.getByLabel('Parameters (JSON object)').fill('{"name":"Alice"}');
+  await page.getByLabel('Maximum displayed nodes').fill('2');
+  const text = '  CYPHER 5 MATCH (n) WHERE n.name=$name RETURN n\n';
+  await query.fill(text);
+  await summary.focus(); await page.keyboard.press('Enter');
+  await expect(details).toHaveJSProperty('open', false);
+  expect((await query.boundingBox())?.height).toBe(editor.height);
+  expect((await canvas.boundingBox())?.height).toBeCloseTo(closed.height, 0);
+  expect(await page.evaluate(() => window.__queryTestCalls.length)).toBe(calls);
+  expect(await page.evaluate(() => window.__Nvl_getZoomLevel('workspace'))).toBeCloseTo(scale, 6);
+  await page.screenshot({ path: test.info().outputPath('compact-query-720.png') });
+  await query.press('Control+Enter');
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.__queryTestCalls.at(-1))).toMatchObject({ text, parameters: { name: 'Alice' } });
+  await openQueryDetails(page);
+  await expect(page.getByLabel('Parameters (JSON object)')).toHaveValue('{"name":"Alice"}');
+  await expect(page.getByLabel('Maximum displayed nodes')).toHaveValue('2');
+});
+
+test('reveals errors and missing-endpoint actions from collapsed details without replaying writes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const details = page.getByTestId('query-details'), summary = details.locator(':scope > summary');
+  await run(page, 'MATCH invalid');
+  await expect(details).toHaveJSProperty('open', true);
+  await expect(page.getByRole('alert')).toContainText('Neo.ClientError.Statement.SyntaxError');
+  await expect(page.getByText('Query failed', { exact: true })).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('compact-query-error-720.png') });
+  await summary.click();
+  const text = 'CREATE (a)-[r:KNOWS]->(b) RETURN r';
+  await run(page, text);
+  await expect(details).toHaveJSProperty('open', true);
+  await expect(page.getByRole('button', { name: 'Refresh endpoints' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh endpoints' })).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('compact-query-action-720.png') });
+  await summary.click();
+  await run(page, 'MATCH invalid');
+  await expect(details).toHaveJSProperty('open', true);
+  await expect(page.getByRole('alert')).toContainText('Neo.ClientError.Statement.SyntaxError');
+  expect(await page.evaluate((text) => window.__queryTestCalls.filter((call) => call.text === text).length, text)).toBe(1);
 });
 
 test('hydrates relationship-only output and refreshes failed hydration without replaying a write', async ({ page }) => {

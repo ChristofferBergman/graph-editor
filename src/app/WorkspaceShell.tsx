@@ -28,6 +28,13 @@ export function WorkspaceShell({ connection, workspace, queries, catalog, onRefr
   const styleLabels = useMemo(() => [...new Set([...catalog.labels.names, ...[...workspace.nodes.values()].flatMap((node) => node.labels)])], [catalog.labels.names, workspace.nodes]);
   const saving = creationPending(workspace.creation) || inspectorPending(inspector);
   const busy = workspace.phase === 'running' || workspace.phase === 'refreshing' || saving;
+  const needsAttention = !!(workspace.problem || workspace.scopeNotice || workspace.outcome?.truncated || workspace.outcome?.notices.length || workspace.outcome?.pendingRelationships.size ||
+    workspace.exploration.phase === 'error' || workspace.exploration.hasMore || workspace.exploration.budgetBlocked || workspace.exploration.budgetError);
+  const attentionKey = needsAttention ? JSON.stringify([workspace.problem, workspace.scopeNotice, workspace.outcome?.truncated, workspace.outcome?.notices,
+    workspace.outcome?.pendingRelationships.size, workspace.exploration.message, workspace.exploration.budgetError]) : '';
+  const queryStatus = needsAttention ? 'Needs attention' : workspace.phase === 'running' ? 'Running…' : workspace.phase === 'refreshing' ? 'Loading endpoints…'
+    : workspace.exploration.phase === 'loading' ? 'Exploring…' : workspace.outcome ? workspace.outcome.records === 0 ? 'Complete · no records'
+      : !workspace.outcome.hasGraphValues ? 'Complete · no graph' : 'Complete' : '';
   const explore = (request: ExplorationRequest) => { if (connection.scope) void queries.explore(connection.scope, request); };
   const create = (request: CreationRequest) => {
     if (connection.scope) void queries.create(connection.scope, request);
@@ -43,9 +50,11 @@ export function WorkspaceShell({ connection, workspace, queries, catalog, onRefr
     </aside>
     <div className="query-and-graph">
       <QueryEditor connected={connected} busy={busy}
-        onRun={(text, parameters, budget) => { if (connection.scope) void queries.run(connection.scope, text, parameters, budget); }} />
-      <QueryStatus state={workspace} onRefresh={() => { if (connection.scope) void queries.refresh(connection.scope); }} onDismissNotice={queries.dismissNotice} />
-      <ExplorationPanel key={`limits:${workspace.connectionGeneration}:${workspace.resultVersion}`} state={workspace} connected={connected} onExplore={explore} onBudget={queries.setExplorationBudget} />
+        needsAttention={needsAttention} attentionKey={attentionKey} status={queryStatus}
+        onRun={(text, parameters, budget) => { if (connection.scope) void queries.run(connection.scope, text, parameters, budget); }}>
+        <QueryStatus state={workspace} onRefresh={() => { if (connection.scope) void queries.refresh(connection.scope); }} onDismissNotice={queries.dismissNotice} />
+        <ExplorationPanel key={`limits:${workspace.connectionGeneration}:${workspace.resultVersion}`} state={workspace} connected={connected} onExplore={explore} onBudget={queries.setExplorationBudget} />
+      </QueryEditor>
       <GraphCanvas key={`${workspace.connectionGeneration}:${workspace.resultVersion}`} connected={connected} onConnect={onConnect}
         appearance={appearance.settings}
         workspace={workspace} onSelect={queries.select} busy={busy || workspace.exploration.phase === 'loading'} onExplore={explore} onDismiss={queries.dismiss}
