@@ -17,7 +17,7 @@ it('formats native temporal, spatial, list and byte values, preserving unknown v
   const point = new neo4j.types.Point(4326, 12.5, 55.5);
   expect(propertyDisplay(date)).toEqual({ type: 'Date', text: '2026-11-26' });
   expect(propertyDisplay(point)).toEqual({ type: 'Point', text: 'Point{crs=wgs-84, srid=4326, longitude=12.5, latitude=55.5}' });
-  expect(propertyDisplay(new Int8Array([-1, 0, 127]))).toEqual({ type: 'Bytes', text: 'ff 00 7f' });
+  expect(propertyDisplay(new Int8Array([-1, 0, 127]))).toEqual({ type: 'Bytes', text: '3 bytes · ff 00 7f' });
   expect(propertyDisplay([])).toEqual({ type: 'List', text: '[]' });
   expect(propertyDisplay(Object.freeze({ native: true })).type).toBe('Unsupported');
 });

@@ -12,7 +12,8 @@ const mock = vi.hoisted(() => {
   const driver = vi.fn(() => ({ session, close: closeDriver, verifyConnectivity: verify }));
   return { run, closeSession, session, closeDriver, verify, driver, commit, rollback, beginTransaction, bookmarks: {} };
 });
-vi.mock('neo4j-driver', () => ({ default: {
+vi.mock('neo4j-driver', async () => ({ default: {
+  isUUID: (await vi.importActual<typeof import('neo4j-driver')>('neo4j-driver')).isUUID,
   driver: mock.driver,
   auth: { basic: (username: string, password: string) => ({ username, password }) },
   bookmarkManager: () => mock.bookmarks,
@@ -21,11 +22,38 @@ vi.mock('neo4j-driver', () => ({ default: {
 
 import { createDriverConnection } from './driverConnection';
 import { ConnectionService, StaleConnectionError } from './ConnectionService';
+import { storeProbe, uuidProbe, uuidServerVersion } from './propertyCapabilities';
 
 const input = { url: 'neo4j+s://example.databases.neo4j.io', username: 'reader', password: 'fixture-only', database: '' };
 beforeEach(() => {
   vi.clearAllMocks();
   mock.run.mockResolvedValue({ summary: { database: { name: 'home' }, server: { agent: 'Neo4j/2025.06.2' } } });
+});
+
+it.each([['Neo4j/2026.08', true], ['Neo4j/2026.10.1', true], ['Neo4j/2027.01', true], ['Neo4j/2026.07', false], ['Neo4j/5.26', false], ['unknown', false]])('recognizes UUID server support: %s', (server, supported) => {
+  expect(uuidServerVersion(server)).toBe(supported);
+});
+it('enables UUID only after verifying block storage and native UUID transport without writes', async () => {
+  const { uuid, Record } = await vi.importActual<typeof import('neo4j-driver')>('neo4j-driver');
+  mock.run.mockResolvedValueOnce({ summary: { database: { name: 'home' }, server: { agent: 'Neo4j/2026.10' } } })
+    .mockResolvedValueOnce({ records: [new Record(['store'], ['block-block-1.1'])] })
+    .mockResolvedValueOnce({ records: [new Record(['value'], [uuid('00000000-0000-0000-0000-000000000000')])] });
+  const result = await createDriverConnection(input).inspect();
+  expect(result.uuid).toEqual({ enabled: true });
+  expect(mock.run.mock.calls).toEqual([['CYPHER 25 RETURN 1 AS connected'], [storeProbe, { database: 'home' }], [uuidProbe]]);
+  expect(mock.session).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ defaultAccessMode: 'READ' }));
+  expect(mock.beginTransaction).not.toHaveBeenCalled();
+});
+it.each(['aligned', 'metadata denied', 'opaque'])('keeps the connection usable when UUID cannot be verified: %s', async (failure) => {
+  const { Record, UnsupportedType } = await vi.importActual<typeof import('neo4j-driver')>('neo4j-driver');
+  mock.run.mockResolvedValueOnce({ summary: { database: { name: 'home' }, server: { agent: 'Neo4j/2026.10' } } });
+  if (failure === 'metadata denied') mock.run.mockRejectedValueOnce(new Error('Forbidden'));
+  else mock.run.mockResolvedValueOnce({ records: [new Record(['store'], [failure === 'aligned' ? 'record-aligned-1.1' : 'block-block-1.1'])] });
+  if (failure === 'opaque') mock.run.mockResolvedValueOnce({ records: [new Record(['value'], [new UnsupportedType('UUID', 6, 2, undefined)])] });
+  const result = await createDriverConnection(input).inspect();
+  expect(result).toMatchObject({ database: 'home', uuid: { enabled: false, reason: expect.any(String) } });
+  expect(mock.closeSession).toHaveBeenCalledTimes(1);
+  expect(mock.run).toHaveBeenCalledTimes(failure === 'opaque' ? 3 : 2);
 });
 
 it('uses the unchanged TLS URL, memory auth, and no automatic transaction/session retries', async () => {

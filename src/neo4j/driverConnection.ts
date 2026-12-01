@@ -4,11 +4,14 @@ import type { ConnectionInput } from './connectionDetails';
 import type { StatementSummary, RecordConsumer, QueryParameters } from './queryTypes';
 import { MutationFailure, errorCode, errorMessage } from './mutationTypes';
 import type { MutationResult, MutationTransaction } from './mutationTypes';
+import { storeProbe, uuidProbe, uuidRequirements, uuidServerVersion } from './propertyCapabilities';
+import type { UuidCapability } from './propertyCapabilities';
 
 export interface DatabaseInfo {
   database: string;
   server: string;
   cypher: '25';
+  uuid?: UuidCapability;
 }
 
 /** A narrow seam for lifecycle tests; all real database access stays here. */
@@ -50,7 +53,21 @@ export const createDriverConnection: DriverFactory = (input) => {
         const { summary } = await session.run('CYPHER 25 RETURN 1 AS connected');
         const resolved = summary.database.name;
         if (!resolved) throw new Error('The server did not report the selected database. Enter an explicit database name and retry.');
-        return { database: resolved, server: summary.server.agent ?? 'Neo4j (version not reported)', cypher: '25' };
+        const server = summary.server.agent ?? 'Neo4j (version not reported)';
+        // Optional capability reads must never prevent an otherwise valid connection.
+        let uuid: UuidCapability | undefined;
+        if (uuidServerVersion(server)) {
+          try {
+            const storage = await session.run(storeProbe, { database: resolved });
+            const store: unknown = storage.records[0]?.get('store');
+            if (typeof store !== 'string' || !store.startsWith('block-')) uuid = { enabled: false, reason: 'UUID storage requires block format for this database.' };
+            else {
+              const probe = await session.run(uuidProbe);
+              uuid = neo4j.isUUID(probe.records[0]?.get('value')) ? { enabled: true } : { enabled: false, reason: 'The connection did not return a native UUID. Check driver/Bolt support.' };
+            }
+          } catch { uuid = { enabled: false, reason: `UUID support could not be verified with read-only metadata queries. ${uuidRequirements}` }; }
+        }
+        return { database: resolved, server, cypher: '25', ...(uuid ? { uuid } : {}) };
       } finally { await session.close(); }
     },
     withReadSession,

@@ -33,3 +33,19 @@ it('shows the relationship type and directed endpoints, including self-loops, wi
   expect(screen.getByText('No properties.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
 });
+
+it('expands full non-vector content on request and resets expansion when selection changes', () => {
+  const long = 'abc'.repeat(1000);
+  const workspace = { ...emptyWorkspace(1), nodes: new Map(['a', 'b'].map((elementId) => [elementId, { elementId, labels: [], properties: { long } }])), selection: { kind: 'node' as const, elementId: 'a' } };
+  const props = { workspace, busy: false, onExpand: vi.fn(), onDismiss: vi.fn() };
+  const view = render(<Inspector {...props} />);
+  expect(screen.queryByText(JSON.stringify(long))).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show full value' }));
+  expect(screen.getByText(JSON.stringify(long))).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true');
+  view.rerender(<Inspector {...props} workspace={{ ...workspace, selection: { kind: 'node', elementId: 'b' } }} />);
+  expect(screen.queryByText(JSON.stringify(long))).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show full value' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+  expect(screen.queryByText(JSON.stringify(long))).toBeNull();
+});

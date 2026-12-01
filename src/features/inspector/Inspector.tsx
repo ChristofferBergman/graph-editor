@@ -3,6 +3,7 @@ import type { WorkspaceState } from '../../state/workspace';
 import { defaultAppearance, labelColor, labelTextColor } from '../appearance/appearance';
 import type { AppearanceSettings } from '../appearance/appearance';
 import { propertyDisplay } from './propertyDisplay';
+import { PropertyValue } from './PropertyValue';
 import { InspectorForm } from './InspectorForm';
 import type { InspectorController, InspectorState } from '../../state/InspectorController';
 import { inspectorPending } from '../../state/InspectorController';
@@ -30,8 +31,7 @@ export function Inspector({ workspace, busy, onExpand, onDismiss, dismissDisable
     <dl className="entity-fields"><dt>elementId</dt><dd>{entity.elementId}</dd></dl>
     {editing && state && controller && catalog ? <InspectorForm state={state} controller={controller} catalog={catalog} /> : <><h3>Properties</h3>
     {Object.keys(entity.properties).length === 0 ? <p>No properties.</p> : <dl className="property-fields">{Object.entries(entity.properties).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, value]) => {
-      const display = propertyDisplay(value);
-      return <div key={key}><dt>{key}<span className="property-type">{display.type}</span></dt><dd>{display.text}</dd></div>;
+      return <div key={key}><dt>{key}<span className="property-type">{propertyDisplay(value, 0).type}</span></dt><dd><PropertyValue key={`${selection.kind}:${selection.elementId}:${key}`} value={value} /></dd></div>;
     })}</dl>}</>}
     <div className="inspector-actions">{selection.kind === 'node' && <OutlinedButton size="small" isDisabled={busy} onClick={() => onExpand(entity.elementId)}>Expand</OutlinedButton>}
       {controller && !editing && <OutlinedButton size="small" isDisabled={busy || locked} onClick={controller.begin}>Edit</OutlinedButton>}

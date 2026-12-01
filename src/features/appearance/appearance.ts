@@ -42,7 +42,7 @@ export function nodeAppearance(node: GraphNode, settings = defaultAppearance) {
   let caption = label;
   if (typeof value === 'string') { if (value.trim()) caption = value; }
   else if (value !== undefined && value !== null) {
-    const display = propertyDisplay(value);
+    const display = propertyDisplay(value, 100);
     if (display.type !== 'Unsupported') caption = display.text;
   }
   return { color: style.color, caption: caption.slice(0, 100) };

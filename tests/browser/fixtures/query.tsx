@@ -131,7 +131,7 @@ const driver = queryDriver(async (call, consume) => {
 applyThemeTokens();
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing fixture root');
-const editing = entityFixture();
+const editing = entityFixture(params.has('types'));
 window.__editTest = editing;
 if (params.get('editFail') === 'constraint') editing.controls.failure = 'constraint';
 if (params.get('editFail') === 'unknown') editing.controls.failure = 'unknown';

@@ -3,8 +3,10 @@ import type { ConnectionService, ConnectionScope } from './ConnectionService';
 import type { MutationTransaction } from './mutationTypes';
 import type { EntityPatch, EntitySelection, GraphEntity, InspectorDraft } from '../state/inspectorDraft';
 import { buildPatch } from '../state/inspectorDraft';
-import { propertyEqual } from '../features/inspector/propertyCodec';
+import { propertyEqual, containsUnsupportedValue } from '../features/inspector/propertyCodec';
 import type { QueryGraph } from './queryTypes';
+import { containsUuid } from '../features/inspector/binaryCodec';
+import { uuidCapability } from '../features/inspector/uuidCapability';
 
 export const entityStatements = {
   readNode: 'CYPHER 25 MATCH (n) WHERE elementId(n)=$id RETURN n',
@@ -31,6 +33,7 @@ function requireEntity(graph: QueryGraph, selection: EntitySelection): GraphEnti
 }
 function checkObservedChanges(original: GraphEntity, current: GraphEntity, delta: EntityPatch) {
   for (const key of [...Object.keys(delta.patch), ...delta.removed]) {
+    if (containsUnsupportedValue(original.properties[key]) || containsUnsupportedValue(current.properties[key])) throw new EntityConflict(`Property “${key}” cannot be compared safely because the driver cannot decode its type. Upgrade the driver before changing or removing it.`);
     if (Object.hasOwn(original.properties, key) !== Object.hasOwn(current.properties, key) || !propertyEqual(original.properties[key], current.properties[key])) throw new EntityConflict(`Property “${key}” changed in the database. Reload and review before saving.`);
   }
   if ('labels' in original && 'labels' in current) for (const label of [...delta.labelsAdded, ...delta.labelsRemoved]) {
@@ -40,6 +43,8 @@ function checkObservedChanges(original: GraphEntity, current: GraphEntity, delta
 }
 export async function saveEntity(service: ConnectionService, scope: ConnectionScope, draft: InspectorDraft, onPrepared: (saved: SavedEntity) => void = () => undefined) {
   const delta = buildPatch(draft);
+  const capability = uuidCapability(scope, draft.original.properties);
+  if (!capability.enabled && Object.values(delta.patch).some(containsUuid)) throw new EntityConflict(capability.reason ?? 'Native UUID editing is unavailable on this connection.');
   return service.mutate(scope, async (tx): Promise<SavedEntity> => {
     const previous = draft.selection;
     const before = await graphQuery(tx, previous.kind === 'node' ? entityStatements.readNode : entityStatements.readRelationship, { id: previous.elementId });

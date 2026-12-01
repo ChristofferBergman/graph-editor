@@ -4,9 +4,12 @@ import { fixtureConnection } from '../../tests/queryFixtures';
 import { ConnectionService } from './ConnectionService';
 import { deleteEntity, saveEntity, entityStatements } from './entityOperations';
 import { makeDraft } from '../state/inspectorDraft';
+import neo4j from 'neo4j-driver';
+import { propertyEqual } from '../features/inspector/propertyCodec';
+import { uuidCapability } from '../features/inspector/uuidCapability';
 
-async function setup() {
-  const db = entityFixture(), service = new ConnectionService(() => db.driver);
+async function setup(extended = false) {
+  const db = entityFixture(extended), service = new ConnectionService(() => db.driver);
   await service.connect(fixtureConnection);
   const scope = service.getSnapshot().scope;
   if (!scope) throw new Error('Missing scope');
@@ -22,6 +25,77 @@ it('applies only explicit deltas atomically, retaining unsupported values and co
   expect(result.value.graph.nodes.get('a')?.properties).toMatchObject({ concurrent: 'retained', name: 'Edited', exact: n.properties.exact, date: n.properties.date, datetime: n.properties.datetime, point: n.properties.point, list: n.properties.list });
   expect(db.calls[1]).toEqual({ text: entityStatements.saveNode, parameters: { id: 'a', patch: { name: 'Edited' }, removed: ['blank'], labelsAdded: ['New`Label'], labelsRemoved: ['Person'], type: null } });
   expect(db.commits).toBe(1); expect(db.nodes.get('a')?.properties).not.toHaveProperty('blank');
+});
+
+it.each(['node', 'relationship'] as const)('round trips UUIDs, UUID lists and bytes on a %s, preserving untouched native properties', async (kind) => {
+  const { db, service, scope } = await setup(true);
+  const id = kind === 'node' ? 'a' : 'r';
+  const original = (kind === 'node' ? db.nodes : db.edges).get(id)!;
+  const draft = makeDraft({ kind, elementId: id }, original);
+  const changed = { ...draft, labels: kind === 'node' ? [...draft.labels, 'NewLabel'] : [], rows: draft.rows.map((row) => {
+    if (row.key === 'uuid') return { ...row, text: 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF' };
+    if (row.key === 'uuids') return { ...row, list: { elementType: 'UUID' as const, entries: [{ id: '0', text: '00112233-4455-6677-8899-aabbccddeeff' }], nextEntry: 1 } };
+    if (row.key === 'bytes') return { ...row, text: '00 7f 80 ff' };
+    if (row.key === 'name') return { ...row, text: 'Edited' };
+    return row;
+  }) };
+  await saveEntity(service, scope, changed);
+  const current = (kind === 'node' ? db.nodes : db.edges).get(id)!;
+  expect(neo4j.isUUID(current.properties.uuid)).toBe(true);
+  expect(String(current.properties.uuid)).toBe('ffffffff-ffff-ffff-ffff-ffffffffffff');
+  expect(propertyEqual(current.properties.uuids, [neo4j.uuid('00112233-4455-6677-8899-aabbccddeeff')])).toBe(true);
+  expect(current.properties.bytes).toEqual(new Int8Array([0, 127, -128, -1]));
+  expect(current.properties.uuidString).toBe(original.properties.uuidString);
+  expect(current.properties.embedding).toBe(original.properties.embedding);
+  expect(current.properties.future).toBe(original.properties.future);
+  expect(Object.keys(db.calls[1]!.parameters.patch as object).sort()).toEqual(['bytes', 'name', 'uuid', 'uuids']);
+  // Label/scalar saves and relationship replacement never resubmit native values.
+  const preserved = { ...makeDraft({ kind, elementId: id }, current), ...(kind === 'node' ? { labels: ['OnlyLabel'] } : { type: 'RENAMED' }) };
+  const result = await saveEntity(service, scope, preserved);
+  const after = (kind === 'node' ? db.nodes : db.edges).get(result.value.selection.elementId)!;
+  for (const key of ['uuid', 'uuids', 'bytes', 'embedding', 'future']) expect(after.properties[key]).toBe(current.properties[key]);
+  expect(db.calls.at(-1)?.parameters.patch).toEqual({});
+});
+it('keeps empty bytes distinct from removal and detects byte changes before an explicit edit', async () => {
+  const { db, service, scope } = await setup();
+  const selection = { kind: 'node' as const, elementId: 'a' };
+  const draft = makeDraft(selection, db.nodes.get('a')!);
+  await saveEntity(service, scope, { ...draft, rows: draft.rows.map((row) => row.key === 'bytes' ? { ...row, text: '' } : row) });
+  expect(db.nodes.get('a')!.properties.bytes).toEqual(new Int8Array());
+  const current = db.nodes.get('a')!;
+  const next = makeDraft(selection, { ...current, properties: { ...current.properties } });
+  const remove = { ...next, rows: next.rows.map((row) => row.key === 'bytes' ? { ...row, removed: true } : row) };
+  db.nodes.get('a')!.properties.bytes = new Int8Array([1]);
+  await expect(saveEntity(service, scope, remove)).rejects.toThrow('changed in the database');
+  db.nodes.get('a')!.properties.bytes = new Int8Array();
+  await saveEntity(service, scope, remove);
+  expect(db.nodes.get('a')!.properties).not.toHaveProperty('bytes');
+});
+it('rejects same-size changed vector removal and any opaque placeholder change before writing', async () => {
+  const { db, service, scope } = await setup(true);
+  const original = db.nodes.get('a')!;
+  original.properties.futureList = [original.properties.future];
+  const draft = makeDraft({ kind: 'node', elementId: 'a' }, { ...original, properties: { ...original.properties } });
+  const remove = (key: string) => ({ ...draft, rows: draft.rows.map((row) => row.key === key ? { ...row, removed: true } : row) });
+  const changed = new Float32Array(1536); changed[1535] = 1;
+  original.properties.embedding = neo4j.vector(changed);
+  await expect(saveEntity(service, scope, remove('embedding'))).rejects.toThrow('changed in the database');
+  await expect(saveEntity(service, scope, remove('future'))).rejects.toThrow('cannot be compared safely');
+  await expect(saveEntity(service, scope, remove('futureList'))).rejects.toThrow('cannot be compared safely');
+  expect(db.commits).toBe(0); expect(db.calls.every((call) => call.text === entityStatements.readNode)).toBe(true);
+  original.properties.embedding = draft.original.properties.embedding;
+  await saveEntity(service, scope, remove('embedding'));
+  expect(db.nodes.get('a')!.properties).not.toHaveProperty('embedding');
+});
+it('rejects UUID writes on an unverified connection; native stored UUIDs prove capability', async () => {
+  const { db, service, scope } = await setup();
+  const draft = makeDraft({ kind: 'node', elementId: 'a' }, db.nodes.get('a')!);
+  const convert = { ...draft, rows: draft.rows.map((row) => row.key === 'name' ? { ...row, type: 'UUID' as const, text: '00000000-0000-0000-0000-000000000000' } : row) };
+  await expect(saveEntity(service, scope, convert)).rejects.toThrow('requires Neo4j');
+  expect(db.calls).toHaveLength(0);
+  expect(uuidCapability(null).enabled).toBe(false);
+  expect(uuidCapability(scope, { ids: [neo4j.uuid('00000000-0000-0000-0000-000000000000')] }).enabled).toBe(true);
+  expect(uuidCapability(scope, { text: '00000000-0000-0000-0000-000000000000' }).enabled).toBe(false);
 });
 it('rejects observed touched-property conflicts and not-found reads before writing', async () => {
   const { db, service, scope } = await setup();

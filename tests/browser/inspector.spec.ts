@@ -46,11 +46,82 @@ async function chooseType(page: Page, key: string, type: string) {
   await page.getByRole('option', { name: type, exact: true }).click();
 }
 
+for (const kind of ['node', 'relationship'] as const) test(`native UUIDs, UUID lists and bytes on a ${kind} validate and round trip without expanding vectors`, async ({ page }) => {
+  await setup(page, '&types');
+  if (kind === 'node') await select(page, 'a'); else await selectRelationship(page);
+  const inspector = panel(page);
+  const vector = inspector.getByText('Vector<FLOAT32> · 1536 elements', { exact: true });
+  await expect(vector).toBeVisible();
+  await vector.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath(`native-summary-${kind}.png`) });
+  expect(await inspector.locator('.native-property').evaluateAll((spans) => Math.max(...spans.map((span) => span.textContent?.length ?? 0)))).toBeLessThan(450);
+  const showFull = inspector.getByRole('button', { name: 'Show full value', exact: true });
+  await showFull.focus(); await page.keyboard.press('Enter');
+  await expect(inspector.getByText(JSON.stringify('abcdefghij'.repeat(1000)), { exact: true })).toBeVisible();
+  await inspector.getByRole('button', { name: 'Show less', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(inspector.getByText('Vector · Read only (preserved)', { exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Remove future', exact: true })).toBeDisabled();
+  await expect(inspector.getByText(/FutureType · requires Bolt 7.0/)).toBeVisible();
+  const bytes = inspector.getByLabel('Value for bytes', { exact: true });
+  await bytes.fill('0xz');
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(bytes).toBeFocused(); await expect(bytes).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath(`byte-validation-${kind}.png`) });
+  expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
+  await bytes.fill('00 7f 80 ff');
+  const uuid = inspector.getByLabel('Value for uuid', { exact: true });
+  await uuid.fill('invalid');
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(uuid).toBeFocused(); await expect(uuid).toBeInViewport();
+  await uuid.fill('FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF');
+  await inspector.getByLabel('Entry 1 for uuids', { exact: true }).fill('00112233-4455-6677-8899-aabbccddeeff');
+  await addList(page, 'newUuidList', 'UUID', ['00000000-0000-0000-0000-000000000000']);
+  // Keyboard selection of the new scalar type, without implicit String conversion.
+  const picker = inspector.getByRole('combobox', { name: 'Type for uuidString', exact: true });
+  await picker.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { name: 'UUID', exact: true })).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath(`native-type-picker-${kind}.png`) });
+  await page.keyboard.press('Enter');
+  await expect(picker).toContainText('UUID');
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate((kind) => {
+    const entity = (kind === 'node' ? window.__editTest.nodes : window.__editTest.edges).get(kind === 'node' ? 'a' : 'r')!;
+    const p = entity.properties;
+    return { uuid: String(p.uuid), uuids: p.uuids.map(String), bytes: Array.from(p.bytes), embeddingType: p.embedding.getType(), embeddingLength: p.embedding.asTypedArray().length,
+      patchKeys: Object.keys(window.__editTest.calls[1]!.parameters.patch as object).sort() };
+  }, kind)).toEqual({ uuid: 'ffffffff-ffff-ffff-ffff-ffffffffffff', uuids: ['00112233-4455-6677-8899-aabbccddeeff'], bytes: [0, 127, -128, -1], embeddingType: 'FLOAT32', embeddingLength: 1536,
+    patchKeys: ['bytes', 'newUuidList', 'uuid', 'uuidString', 'uuids'] });
+  await run(page);
+  if (kind === 'node') await editNode(page); else { await selectRelationship(page); await inspector.getByRole('button', { name: 'Edit', exact: true }).click(); }
+  await expect(inspector.getByLabel('Value for uuid', { exact: true })).toHaveValue('ffffffff-ffff-ffff-ffff-ffffffffffff');
+  await expect(inspector.getByLabel('Value for bytes', { exact: true })).toHaveValue('00 7f 80 ff');
+  await expect(inspector.getByText('Vector<FLOAT32> · 1536 elements', { exact: true })).toBeVisible();
+  await bytes.fill(''); await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByText('0 bytes (empty)', { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath(`native-types-${kind}.png`) });
+});
+
+test('disables UUID scalar and list choices on unverified connections without blocking ordinary editing', async ({ page }) => {
+  await setup(page); await editNode(page);
+  await panel(page).getByRole('combobox', { name: 'Type for name', exact: true }).click();
+  await expect(page.getByRole('option', { name: /^UUID/ })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await panel(page).getByRole('combobox', { name: 'Element type for list', exact: true }).click();
+  await expect(page.getByRole('option', { name: /^UUID/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('option', { name: 'Bytes', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await panel(page).getByLabel('Value for name', { exact: true }).fill('Still editable');
+  await panel(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel(page).getByText('"Still editable"', { exact: true })).toBeVisible();
+});
+
 test('edits primitives and labels in a local draft, preserves native values, and refreshes metadata after Save', async ({ page }) => {
   await setup(page); await editNode(page);
   const inspector = panel(page);
   await expect(inspector.getByLabel('Value for exact', { exact: true })).toHaveValue('9223372036854775807');
-  await expect(inspector.getByText('Bytes · Read only (preserved)', { exact: true })).toBeVisible();
+  await expect(inspector.getByLabel('Value for bytes', { exact: true })).toHaveValue('01 fe');
   await inspector.getByLabel('Value for name', { exact: true }).fill('Alicia');
   await inspector.getByLabel('Value for exact', { exact: true }).fill('-9223372036854775808');
   await inspector.getByRole('checkbox', { name: 'Value for flag', exact: true }).check();

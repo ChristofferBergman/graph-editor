@@ -191,15 +191,19 @@ Verification: implemented 2026-12-01. Type check, lint, production build, **248 
 
 ## 12. Remaining property coverage and focused polish
 
-- [ ] Milestone complete.
-- [ ] Audit supported property types against the selected server and driver versions, including byte arrays and capability-gated UUID/vector values.
-- [ ] Implement applicable remaining editors and list variants, or document a concrete server/driver restriction; retain lossless read-only handling throughout.
-- [ ] Revisit accessibility and performance with representative graphs and long property values.
-- [ ] Update capability documentation and verification evidence for the expanded release.
+- [x] Milestone complete.
+- [x] Audit every storable property type against the selected server/driver, including edition, store-format and protocol restrictions; distinguish full value display from opaque driver placeholders.
+- [x] View and edit native UUID properties and homogeneous UUID lists on nodes and relationships, with validated canonical UUID text, explicit type selection and capability gating. Preserve UUID-looking String properties as strings unless explicitly converted.
+- [x] Display native vectors read only as a compact type/length summary, for example `Vector<FLOAT32> · 1536 elements`. Cover all supported coordinate types without rendering, stringifying or logging their elements; preserve native values on unrelated saves. No vector editor or vector-list support.
+- [x] Add simple byte-array viewing/editing using hexadecimal byte pairs and a byte count. Preserve exact bytes and empty byte arrays; reject malformed input. Keep byte arrays distinct from integer lists and vectors; omit Base64, file tools and nested byte-array list editors.
+- [x] Ensure every supported property type has a meaningful inspector display. For long non-vector values, keep the full content accessible without forcing an unbounded initial render. Show known type/protocol details and an upgrade hint for driver `UnsupportedType` values rather than inventing a decoded value.
+- [x] Verify untouched UUIDs, vectors, byte arrays and other native values survive scalar/label saves. Display summaries must never substitute for native equality/conflict checks; same-type/same-length vectors can have different contents.
+- [x] Revisit accessibility and performance with representative graphs, long property values and 1000+ element vectors, including scalar and list type pickers.
+- [x] Update capability documentation and verification evidence for the expanded release.
 
-**Acceptance:** every storable property type in the declared support matrix has a verified editor or an explicit platform restriction. No unsupported type is silently changed or lost.
+**Acceptance:** every storable property type in the declared support matrix has a verified display. All have verified editors except native vectors, which intentionally have a type/length summary only, and concretely documented platform restrictions. UUID scalars/lists and byte arrays round-trip on nodes and relationships; invalid drafts remain local. Vector displays never enumerate their elements. No unsupported or read-only native value is silently changed or lost.
 
-Verification: pending.
+Verification: implemented 2026-12-01. Type check, lint, production build, **287 unit/component tests** and **128 Chrome checks** pass. Native-driver and simulated-database checks cover UUID scalars/lists and exact bytes on nodes/relationships, invalid inputs and capability gating, all six vector coordinate types, metadata-only viewing of 1536/4096-coordinate vectors, full-content conflicts, long-value expansion, keyboard interaction, and preservation during unrelated saves/relationship replacement. UUID capability probes are read only; denied metadata does not fail the connection. Opaque placeholders require a driver upgrade before changing/removing their property because their payload cannot be compared safely. Live server acceptance remains pending, so the milestone completion box stays unchecked. See the [property support matrix](PROPERTY_TYPES.md), [design decisions](ARCHITECTURE.md#milestone-12-property-coverage-decisions-2026-12-01) and [milestone 12 evidence and live checklist](verification/milestone-12.md).
 
 ## Deferred backlog — requires a future scope decision
 

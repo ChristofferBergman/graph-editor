@@ -7,6 +7,7 @@ import type { EntitySelection, InspectorDraft, PropertyDraft } from './inspector
 import type { WorkspaceState } from './workspace';
 import type { EditableType } from '../features/inspector/propertyCodec';
 import { changeScalarType } from '../features/inspector/propertyCodec';
+import { uuidCapability } from '../features/inspector/uuidCapability';
 
 export interface InspectorState {
   draft: InspectorDraft | null;
@@ -38,6 +39,7 @@ export class InspectorController {
   private readonly listeners = new Set<() => void>();
   constructor(private readonly service: ConnectionService, private readonly graph: GraphPort) {}
   getSnapshot = () => this.state;
+  getUuidCapability = () => uuidCapability(this.service.getSnapshot().scope, this.state.draft?.original.properties);
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(state: InspectorState) { this.state = state; for (const listener of this.listeners) listener(); }
   resolve = (selection: EntitySelection): EntitySelection => {
@@ -97,6 +99,7 @@ export class InspectorController {
   property = (id: string, change: Partial<Pick<PropertyDraft, 'key' | 'type' | 'text' | 'point' | 'list' | 'removed'>>) => this.update((draft) => ({ ...draft, rows: draft.rows.map((row) => row.id === id ? { ...row, ...change, key: row.originalKey ?? change.key ?? row.key } : row) }));
   propertyType = (id: string, type: EditableType) => this.update((draft) => ({ ...draft, rows: draft.rows.map((row) => {
     if (row.id !== id || row.type === type || row.type === 'Unsupported') return row;
+    if ((type === 'UUID' && !this.getUuidCapability().enabled) || (type === 'List' && row.type === 'Bytes')) return row;
     if (type === 'List') return row.type === 'List' ? row : { ...row, type, list: { elementType: row.type, entries: [{ id: '0', text: row.text, ...(row.point ? { point: row.point } : {}) }], nextEntry: 1 } };
     if (row.type === 'List' && (row.list?.entries.length ?? 0) > 1) return row;
     const scalar = row.type === 'List' ? row.list?.entries[0] ?? { text: '' } : row;

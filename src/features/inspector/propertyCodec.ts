@@ -1,23 +1,28 @@
-import { int, isInt, isDuration, isPoint } from 'neo4j-driver';
+import { int, isInt, isDuration, isPoint, isUUID, isVector, isUnsupportedType } from 'neo4j-driver';
 import { propertyDisplay } from './propertyDisplay';
 import { temporalType, temporalTypes, parseTemporal, durationText } from './temporalCodec';
 import type { TemporalType } from './temporalCodec';
 import { pointTypes, pointType, isPointType, makePointDraft, parsePoint, pointSystems } from './pointCodec';
 import type { PointType, PointDraft } from './pointCodec';
 import { parseFiniteNumber } from './numberCodec';
+import { bytesText, parseBytes, parseUuid } from './binaryCodec';
 
 export type PrimitiveType = 'String' | 'Boolean' | 'Integer' | 'Float';
 export const primitiveTypes: PrimitiveType[] = ['String', 'Boolean', 'Integer', 'Float'];
-export type ScalarType = PrimitiveType | TemporalType | PointType;
-export const scalarTypes: ScalarType[] = [...primitiveTypes, ...temporalTypes, ...pointTypes];
+export type ScalarType = PrimitiveType | TemporalType | PointType | 'UUID' | 'Bytes';
+export const scalarTypes: ScalarType[] = [...primitiveTypes, ...temporalTypes, ...pointTypes, 'UUID', 'Bytes'];
+export const listElementTypes: ScalarType[] = scalarTypes.filter((type) => type !== 'Bytes');
 export type EditableType = ScalarType | 'List';
+export function containsUnsupportedValue(value: unknown): boolean {
+  return isUnsupportedType(value) || Array.isArray(value) && value.some(isUnsupportedType);
+}
 export interface ScalarDraft { text: string; point?: PointDraft }
 export interface ListDraft { elementType: ScalarType; entries: (ScalarDraft & { id: string })[]; nextEntry: number }
 export function listElementType(value: unknown): ScalarType | null {
   if (!Array.isArray(value)) return null;
   if (!value.length) return 'String';
   const type = scalarType(value[0]);
-  if (type === 'Unsupported') return null;
+  if (type === 'Unsupported' || type === 'Bytes') return null;
   // Iterate indices rather than Array.every: a hole must not become null on the wire.
   for (let i = 0; i < value.length; i++) if (scalarType(value[i]) !== type) return null;
   return type;
@@ -27,6 +32,8 @@ function scalarType(value: unknown): ScalarType | 'Unsupported' {
   if (typeof value === 'boolean') return 'Boolean';
   if (isInt(value)) return 'Integer';
   if (typeof value === 'number' && Number.isFinite(value)) return 'Float';
+  if (isUUID(value)) return 'UUID';
+  if (value instanceof Int8Array) return 'Bytes';
   return temporalType(value) ?? pointType(value) ?? 'Unsupported';
 }
 export function editableType(value: unknown): EditableType | 'Unsupported' {
@@ -38,7 +45,7 @@ export function makeListDraft(values: unknown[]): ListDraft {
   return { elementType, entries: values.map((value, i) => ({ id: String(i), ...makeScalarDraft(value) })), nextEntry: values.length };
 }
 export function parseList(list: ListDraft): unknown[] {
-  if (!scalarTypes.includes(list.elementType)) throw new Error('Choose a supported list element type.');
+  if (!listElementTypes.includes(list.elementType)) throw new Error('Choose a supported list element type. Byte arrays and vectors cannot be nested property list entries.');
   return Array.from(list.entries, (entry, i) => {
     try { return parseProperty(list.elementType, entry?.text, entry?.point); }
     catch (error) { throw new Error(`Entry ${i + 1}: ${error instanceof Error ? error.message : 'Check this value.'}`, { cause: error }); }
@@ -46,6 +53,7 @@ export function parseList(list: ListDraft): unknown[] {
 }
 export function editText(value: unknown): string {
   if (isDuration(value)) return durationText(value);
+  if (value instanceof Int8Array) return bytesText(value);
   return typeof value === 'string' ? value : Object.is(value, -0) ? '-0' : String(value);
 }
 export function makeScalarDraft(value: unknown): ScalarDraft {
@@ -60,6 +68,8 @@ export function parseProperty(type: ScalarType, text: string, point?: PointDraft
   if (isPointType(type)) return parsePoint(type, point ?? makePointDraft());
   if (typeof text !== 'string') throw new Error('Enter one value; null, nested lists and maps are not property list entries.');
   if (type === 'String') return text;
+  if (type === 'UUID') return parseUuid(text);
+  if (type === 'Bytes') return parseBytes(text);
   if (type === 'Boolean') {
     if (text !== 'true' && text !== 'false') throw new Error('Choose true or false.');
     return text === 'true';
@@ -79,6 +89,10 @@ export function parseProperty(type: ScalarType, text: string, point?: PointDraft
 export function propertyEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (isInt(a) || isInt(b)) return isInt(a) && isInt(b) && a.equals(b);
+  if (isUUID(a) || isUUID(b)) return isUUID(a) && isUUID(b) && a.toString() === b.toString();
+  if (isVector(a) || isVector(b)) return isVector(a) && isVector(b) && a.getType() === b.getType() && propertyEqual(a.asTypedArray(), b.asTypedArray());
+  // Metadata cannot establish equality of opaque, undecoded server values.
+  if (isUnsupportedType(a) || isUnsupportedType(b)) return false;
   if (isPoint(a) || isPoint(b)) return isPoint(a) && isPoint(b) && String(a.srid) === String(b.srid) && Object.is(a.x, b.x) && Object.is(a.y, b.y) && Object.is(a.z ?? undefined, b.z ?? undefined);
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => propertyEqual(item, b[index]));
   if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {

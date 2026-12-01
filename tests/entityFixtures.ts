@@ -1,4 +1,4 @@
-import neo4j from 'neo4j-driver';
+import neo4j, { UnsupportedType } from 'neo4j-driver';
 import type { Node, Relationship } from 'neo4j-driver';
 import { node, row, summary, queryDriver } from './queryFixtures';
 import type { DriverConnection } from '../src/neo4j/driverConnection';
@@ -10,14 +10,19 @@ export function nativeRelationship(id: string, from = 'a', to = 'b', type = 'KNO
   return new neo4j.types.Relationship(neo4j.int(0), neo4j.int(0), neo4j.int(0), type, properties, id, from, to);
 }
 /** Disposable test double: clones state at BEGIN and publishes it only at COMMIT. No network or real writes. */
-export function entityFixture() {
+export function entityFixture(extended = false) {
+  const nativeProperties = extended ? {
+    uuid: neo4j.uuid('00112233-4455-6677-8899-aabbccddeeff'), uuids: [neo4j.uuid('00000000-0000-0000-0000-000000000000')],
+    uuidString: '00112233-4455-6677-8899-aabbccddeeff', embedding: neo4j.vector(new Float32Array(1536)),
+    future: new UnsupportedType('FutureType', 7, 0, undefined), long: 'abcdefghij'.repeat(1000),
+  } : {};
   let nodes = new Map<string, Node>([
     ['a', node('a', ['Person'], { name: 'Alice', exact: neo4j.int('9223372036854775807'), flag: false, blank: '', zero: 0,
-      date: new neo4j.types.Date(2026, 11, 27), datetime: new neo4j.types.DateTime(2026, 11, 27, 12, 30, 0, 123456789, 3600), point: new neo4j.types.Point(4326, 12.5, 55.5), list: [neo4j.int('9223372036854775807')], bytes: new Int8Array([1, -2]) })],
+      date: new neo4j.types.Date(2026, 11, 27), datetime: new neo4j.types.DateTime(2026, 11, 27, 12, 30, 0, 123456789, 3600), point: new neo4j.types.Point(4326, 12.5, 55.5), list: [neo4j.int('9223372036854775807')], bytes: new Int8Array([1, -2]), ...nativeProperties })],
     ['b', node('b', ['Person'], { name: 'Bob' })], ['hidden', node('hidden')],
   ]);
   let edges = new Map<string, Relationship>([
-    ['r', nativeRelationship('r', 'a', 'b', 'KNOWS', { exact: neo4j.int('9223372036854775807'), date: new neo4j.types.Date(2026, 11, 27), name: 'edge' })],
+    ['r', nativeRelationship('r', 'a', 'b', 'KNOWS', { exact: neo4j.int('9223372036854775807'), date: new neo4j.types.Date(2026, 11, 27), name: 'edge', ...(extended ? { ...nativeProperties, bytes: new Int8Array([0, -128, -1]) } : {}) })],
     ['hidden-edge', nativeRelationship('hidden-edge', 'a', 'hidden')],
   ]);
   const calls: { text: string; parameters: QueryParameters }[] = [];
@@ -81,5 +86,6 @@ export function entityFixture() {
       } catch (error) { if (!(error instanceof MutationFailure && error.outcome === 'unknown')) rollbacks++; throw error; }
     },
   };
+  if (extended) driver.inspect = async () => ({ database: 'test-home', server: 'Neo4j/2026.10', cypher: '25', uuid: { enabled: true } });
   return { driver, controls, calls, get nodes() { return nodes; }, get edges() { return edges; }, get commits() { return commits; }, get rollbacks() { return rollbacks; } };
 }

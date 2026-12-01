@@ -2,14 +2,15 @@ import { useEffect, useRef } from 'react';
 import { Combobox } from '@neo4j-ndl/react/combobox';
 import { OutlinedButton } from '@neo4j-ndl/react/outlined-button';
 import type { ListDraft } from './propertyCodec';
-import { scalarTypes, changeScalarType } from './propertyCodec';
+import { listElementTypes, changeScalarType } from './propertyCodec';
 import { ScalarInput } from './ScalarInput';
 import { temporalLabel } from './temporalCodec';
 import type { PropertyErrors } from '../../state/inspectorDraft';
 import { isPointType, pointSystems } from './pointCodec';
+import type { UuidCapability } from '../../neo4j/propertyCapabilities';
 
-export function ListEditor({ name, list, errors, disabled, onChange }: {
-  name: string; list: ListDraft; errors?: PropertyErrors; disabled: boolean; onChange: (list: ListDraft) => void;
+export function ListEditor({ name, list, uuid, errors, disabled, onChange }: {
+  name: string; list: ListDraft; uuid: UuidCapability; errors?: PropertyErrors; disabled: boolean; onChange: (list: ListDraft) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const previousNext = useRef(list.nextEntry);
@@ -25,7 +26,7 @@ export function ListEditor({ name, list, errors, disabled, onChange }: {
   }
   return <div ref={root} className="list-editor">
     <Combobox label={`Element type for ${name}`} isMulti={false} isSearchable={false} isFluid size="small" isDisabled={disabled}
-      options={scalarTypes.map((type) => ({ value: type, label: isPointType(type) ? pointSystems[type].label : temporalLabel(type) }))} value={{ value: list.elementType, label: isPointType(list.elementType) ? pointSystems[list.elementType].label : temporalLabel(list.elementType) }}
+      options={listElementTypes.map((type) => ({ value: type, label: isPointType(type) ? pointSystems[type].label : temporalLabel(type), isDisabled: type === 'UUID' && !uuid.enabled, ...(type === 'UUID' && !uuid.enabled ? { description: uuid.reason } : {}) }))} value={{ value: list.elementType, label: isPointType(list.elementType) ? pointSystems[list.elementType].label : temporalLabel(list.elementType), isDisabled: false }}
       onChange={(option) => { if (option) onChange({ ...list, elementType: option.value, entries: list.entries.map((entry) => ({ id: entry.id, ...changeScalarType(entry, option.value) })) }); }} />
     {list.entries.length === 0 && <p>Empty list []. Choose an element type, then add entries.</p>}
     {list.entries.length > 1 && <p>All entries use the selected type. Keep at most one entry to switch to a scalar.</p>}

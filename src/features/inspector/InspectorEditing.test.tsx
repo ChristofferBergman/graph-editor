@@ -13,8 +13,8 @@ import { entityFixture } from '../../../tests/entityFixtures';
 import { NamePicker } from './NamePicker';
 
 afterEach(cleanup);
-async function setup() {
-  const db = entityFixture(), service = new ConnectionService(() => db.driver);
+async function setup(extended = false) {
+  const db = entityFixture(extended), service = new ConnectionService(() => db.driver);
   await service.connect(fixtureConnection);
   const queries = new QueryWorkspace(service), catalog = new Catalog(service);
   await queries.run(service.getSnapshot().scope!, 'MATCH (n) RETURN n', '{}', { nodes: 100, relationships: 100 });
@@ -31,7 +31,7 @@ it('keeps text edits local, Cancel restores canonical values, and Save submits t
   const { db } = await setup();
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(screen.getByLabelText('Value for name'), { target: { value: 'Discard me' } });
-  expect(db.calls).toHaveLength(0); expect(screen.getByText('Bytes · Read only (preserved)')).toBeTruthy();
+  expect(db.calls).toHaveLength(0); expect(screen.getByLabelText<HTMLTextAreaElement>('Value for bytes').value).toBe('01 fe');
   expect(screen.getByLabelText<HTMLInputElement>('Value for date').value).toBe('2026-11-27');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.getByText('"Alice"')).toBeTruthy();
@@ -41,13 +41,36 @@ it('keeps text edits local, Cancel restores canonical values, and Save submits t
   await screen.findByText('Saved inspector changes.');
   expect(db.calls[1]?.parameters.patch).toEqual({ name: 'Saved' }); expect(db.nodes.get('a')?.properties.date).toBeDefined();
 });
-it('marks unsupported properties for explicit removal and restores them without changing the value', async () => {
+it('marks byte properties for explicit removal and restores them without changing the value', async () => {
   await setup(); fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.click(screen.getByRole('button', { name: 'Remove bytes' }));
   expect(screen.getByRole('button', { name: 'Restore bytes' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Restore bytes' }));
-  expect(screen.getByText('Bytes · Read only (preserved)')).toBeTruthy();
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Value for bytes').value).toBe('01 fe');
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+});
+it('validates byte and UUID inputs locally, focuses errors, and preserves opaque/vector values', async () => {
+  const { db } = await setup(true);
+  expect(screen.getByText('Vector<FLOAT32> · 1536 elements')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByText('Vector · Read only (preserved)')).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Remove future' }).disabled).toBe(true);
+  const bytes = screen.getByLabelText<HTMLTextAreaElement>('Value for bytes');
+  fireEvent.change(bytes, { target: { value: 'f' } });
+  expect(bytes.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(document.activeElement).toBe(bytes));
+  expect(db.calls).toHaveLength(0);
+  fireEvent.change(bytes, { target: { value: '80 ff' } });
+  const uuid = screen.getByLabelText('Value for uuid');
+  fireEvent.change(uuid, { target: { value: 'not a uuid' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(document.activeElement).toBe(uuid));
+  expect(db.calls).toHaveLength(0);
+  fireEvent.change(uuid, { target: { value: 'ffffffff-ffff-ffff-ffff-ffffffffffff' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText('Saved inspector changes.');
+  expect(Object.keys(db.calls[1]!.parameters.patch as object).sort()).toEqual(['bytes', 'uuid']);
 });
 it('keeps the target intact until deletion confirmation and cancels without a mutation', async () => {
   const { db } = await setup(); fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
