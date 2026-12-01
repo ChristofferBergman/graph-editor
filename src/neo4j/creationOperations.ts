@@ -5,10 +5,12 @@ import type { QueryGraph, StatementSummary } from './queryTypes';
 import type { GraphPosition, WorkspaceState } from '../state/workspace';
 
 export type CreationRequest = { kind: 'node'; position: GraphPosition }
+  | { kind: 'clone'; from: string; position: GraphPosition }
   | { kind: 'relationship'; from: string; to: string }
   | { kind: 'connectedNode'; from: string; position: GraphPosition };
 export const creationStatements = {
   node: 'CYPHER 25 CREATE (n) RETURN n',
+  clone: 'CYPHER 25 MATCH (source) WHERE elementId(source) = $from CREATE (copy) SET copy = properties(source) FOREACH (labelName IN labels(source) | SET copy:$(labelName)) RETURN copy',
   relationship: 'CYPHER 25 MATCH (source), (target) WHERE elementId(source) = $from AND elementId(target) = $to CREATE (source)-[r:UNNAMED]->(target) RETURN source, target, r',
   connectedNode: 'CYPHER 25 MATCH (source) WHERE elementId(source) = $from CREATE (target), (source)-[r:UNNAMED]->(target) RETURN source, target, r',
 };
@@ -23,12 +25,12 @@ export interface CreatedGraph extends QueryGraph {
   cleanupFailed: boolean;
 }
 export function canReconcile(request: CreationRequest, graph: QueryGraph) {
-  return request.kind === 'node' ? graph.nodes.size === 1 : graph.relationships.size === 1;
+  return request.kind === 'node' || request.kind === 'clone' ? graph.nodes.size === 1 : graph.relationships.size === 1;
 }
 function resultGraph(request: CreationRequest, graph: QueryGraph, checkEmpty: boolean): Omit<CreatedGraph, 'cleanupFailed'> | null {
-  if (request.kind === 'node') {
+  if (request.kind === 'node' || request.kind === 'clone') {
     const node = [...graph.nodes.values()][0];
-    if (!node || graph.nodes.size !== 1 || graph.relationships.size || (checkEmpty && (node.labels.length || Object.keys(node.properties).length))) return null;
+    if (!node || graph.nodes.size !== 1 || graph.relationships.size || (request.kind === 'clone' && node.elementId === request.from) || (request.kind === 'node' && checkEmpty && (node.labels.length || Object.keys(node.properties).length))) return null;
     return { ...graph, selection: { kind: 'node', elementId: node.elementId }, newNodeId: node.elementId };
   }
   const edge = [...graph.relationships.values()][0];
@@ -55,7 +57,7 @@ export async function createGraphData(service: ConnectionService, scope: Connect
       error instanceof StaleConnectionError || code?.startsWith('Neo.ClientError.') ? 'rejected' : 'unknown', extractor.finish(), code);
   }
   const graph = extractor.finish();
-  if (!summary.containsUpdates && !graph.nodes.size && !graph.relationships.size) throw new CreationFailure('An endpoint was not found. Refresh the graph before creating this relationship.', 'rejected', graph);
+  if (!summary.containsUpdates && !graph.nodes.size && !graph.relationships.size) throw new CreationFailure(request.kind === 'clone' ? 'The source node was not found. Refresh the graph before cloning.' : 'An endpoint was not found. Refresh the graph before creating this relationship.', 'rejected', graph);
   const created = resultGraph(request, graph, true);
   if (!created || extractor.truncated || !summary.containsUpdates) throw new CreationFailure('The statement completed, but its created entities could not be verified from the response. Check the saved result before creating again.', 'committed', graph);
   return { ...created, cleanupFailed: summary.sessionCleanupFailed };

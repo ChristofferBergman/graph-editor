@@ -130,6 +130,10 @@ footer { font-size: .875rem; color: var(--muted); margin-top: var(--space-16); }
 .point-editor { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 .point-editor legend { overflow-wrap: anywhere; padding: 0 4px; }
 .native-property, .entity-id { overflow-wrap: anywhere; white-space: pre-wrap; }
+.destructive-menu-item:not(:disabled), .destructive-menu-item:not(:disabled) * { color: var(--danger); }
+.temporal-input { display: grid; min-width: 0; gap: 10px; }
+.temporal-exact summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
+.temporal-input .react-datepicker-wrapper { width: 100%; }
 .inspector-feedback { padding: 10px; margin-bottom: 12px; background: var(--canvas); border-radius: 6px; }
 .inspector-feedback > * + * { margin-top: 8px; }
 .relationship-type-content { min-height: min(360px, 55dvh); }

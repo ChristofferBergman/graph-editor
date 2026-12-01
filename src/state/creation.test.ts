@@ -6,10 +6,101 @@ import type { CreationRequest } from '../neo4j/creationOperations';
 import { deferred } from '../../tests/connectionFixtures';
 import { fixtureConnection, queryDriver, node, relationship, row, summary } from '../../tests/queryFixtures';
 import type { StreamCall } from '../../tests/queryFixtures';
+import { entityFixture } from '../../tests/entityFixtures';
 
 const source = node('a', ['Person'], { id: 'application-id', name: 'Alice' });
 const target = node('b');
 const fresh = node('new-node', [], {});
+
+it('clones stored labels and every native property on the server, returning only a new disconnected node', async () => {
+  const db = entityFixture(true), service = new ConnectionService(() => db.driver);
+  await service.connect(fixtureConnection);
+  const scope = service.getSnapshot().scope!, workspace = new QueryWorkspace(service);
+  await workspace.run(scope, 'seed', '{}', { nodes: 100, relationships: 1 });
+  const original = db.nodes.get('a')!;
+  original.labels.push('Odd`Label');
+  const request = { kind: 'clone' as const, from: 'a', position: { x: 120, y: 80 } };
+  expect(await workspace.create(scope, request)).toBe(true);
+  const copy = workspace.getSnapshot().nodes.get('clone:1')!;
+  expect(copy.labels).toEqual(original.labels);
+  expect(copy.properties).toEqual(original.properties);
+  for (const key of ['uuid', 'uuids', 'embedding', 'bytes', 'future', 'exact', 'date', 'point']) expect(copy.properties[key]).toBe(original.properties[key]);
+  expect(workspace.getSnapshot().selection).toEqual({ kind: 'node', elementId: 'clone:1' });
+  expect(workspace.getSnapshot().relationships.size).toBe(1);
+  expect(db.edges.size).toBe(2); expect(db.nodes.size).toBe(4);
+  expect(workspace.getSnapshot().positions.get('clone:1')).toEqual(request.position);
+  expect(db.calls).toEqual([{ text: creationStatements.clone, parameters: { from: 'a' } }]);
+  expect(creationStatements.clone).toContain('copy = properties(source)');
+  expect(creationStatements.clone).toContain('labels(source)');
+  expect(creationStatements.clone).not.toContain('->');
+  await service.dispose();
+});
+
+it.each(['constraint', 'authorization'] as const)('keeps graph state intact after a rejected clone: %s', async (failure) => {
+  const db = entityFixture(true), service = new ConnectionService(() => db.driver);
+  await service.connect(fixtureConnection);
+  const scope = service.getSnapshot().scope!, workspace = new QueryWorkspace(service);
+  await workspace.run(scope, 'seed', '{}', { nodes: 100, relationships: 100 });
+  db.controls.failure = failure;
+  expect(await workspace.create(scope, { kind: 'clone', from: 'a', position: { x: 0, y: 0 } })).toBe(false);
+  expect(workspace.getSnapshot().creation.phase).toBe('error');
+  expect(workspace.getSnapshot().nodes.size).toBe(2); expect(db.nodes.size).toBe(3); expect(db.commits).toBe(0);
+  expect(db.calls).toHaveLength(1);
+  await service.dispose();
+});
+
+it('reconciles an uncertain clone by identity without repeating it and rejects a missing source', async () => {
+  const db = entityFixture(), service = new ConnectionService(() => db.driver);
+  await service.connect(fixtureConnection);
+  const scope = service.getSnapshot().scope!, workspace = new QueryWorkspace(service);
+  await workspace.run(scope, 'seed', '{}', { nodes: 100, relationships: 100 });
+  const request = { kind: 'clone' as const, from: 'a', position: { x: 0, y: 0 } };
+  db.controls.failure = 'unknown';
+  await workspace.create(scope, request); await workspace.create(scope, request);
+  expect(workspace.getSnapshot().creation.phase).toBe('unresolved'); expect(db.commits).toBe(1); expect(db.calls).toHaveLength(1);
+  // The generic reconciliation query is supplied by the existing fake stream.
+  db.driver.stream = queryDriver(async (_call, consume) => { consume(row(db.nodes.get('clone:1'))); return summary(); }).stream;
+  await workspace.reconcileCreation();
+  expect(workspace.getSnapshot().selection).toEqual({ kind: 'node', elementId: 'clone:1' });
+  expect(db.commits).toBe(1);
+  db.driver.stream = queryDriver(async () => summary()).stream;
+  await workspace.create(scope, request);
+  expect(workspace.getSnapshot().creation.message).toContain('source node was not found');
+  await service.dispose();
+});
+
+it('clones unlabeled empty nodes and protects dirty drafts before copying committed data', async () => {
+  const db = entityFixture(), service = new ConnectionService(() => db.driver);
+  await service.connect(fixtureConnection);
+  const scope = service.getSnapshot().scope!, workspace = new QueryWorkspace(service);
+  await workspace.run(scope, 'seed', '{}', { nodes: 100, relationships: 100 });
+  workspace.select({ kind: 'node', elementId: 'a' }); workspace.inspector.begin();
+  workspace.inspector.update((draft) => ({ ...draft, rows: draft.rows.map((row) => row.key === 'name' ? { ...row, text: 'Unsaved name' } : row) }));
+  const request = { kind: 'clone' as const, from: 'a', position: { x: 1, y: 2 } };
+  await workspace.create(scope, request);
+  expect(db.calls).toHaveLength(0); expect(workspace.inspector.getSnapshot().navigation).toBe('create graph data');
+  await workspace.inspector.resolveNavigation('discard');
+  await expect.poll(() => workspace.getSnapshot().selection?.elementId).toBe('clone:1');
+  expect(db.nodes.get('clone:1')!.properties.name).toBe('Alice');
+  db.nodes.get('b')!.labels.length = 0; delete db.nodes.get('b')!.properties.name;
+  await workspace.create(scope, { ...request, from: 'b' });
+  expect(db.nodes.get('clone:2')).toMatchObject({ labels: [], properties: {} });
+  await service.dispose();
+});
+
+it('keeps a late confirmed clone out of a disconnected workspace', async () => {
+  const db = entityFixture(), service = new ConnectionService(() => db.driver);
+  await service.connect(fixtureConnection);
+  const scope = service.getSnapshot().scope!, workspace = new QueryWorkspace(service);
+  service.subscribe(workspace.syncConnection);
+  await workspace.run(scope, 'seed', '{}', { nodes: 100, relationships: 100 });
+  db.controls.delay = 30;
+  const pending = workspace.create(scope, { kind: 'clone', from: 'a', position: { x: 1, y: 2 } });
+  service.disconnect(); await pending;
+  expect(db.commits).toBe(1); expect(workspace.getSnapshot().nodes.size).toBe(0);
+  expect(workspace.getSnapshot().scopeNotice).toContain('completed successfully');
+  await service.dispose();
+});
 async function setup(stream: Parameters<typeof queryDriver>[0]) {
   const calls: StreamCall[] = [];
   const service = new ConnectionService(() => queryDriver(async (call, consume) => {

@@ -8,9 +8,9 @@ Implemented against JavaScript driver **6.3.2**, React **19.3.1**, Needle React 
 | Boolean | `true` / `false` | Checkbox |
 | Integer | Exact signed 64-bit decimal | Validated decimal; no JavaScript Number conversion |
 | Float | Native number spelling, including special values | Finite double-precision numbers; existing nonfinite values remain preserved |
-| Date | ISO date | ISO date, including expanded years |
-| Local Time / Zoned Time | Time, nanoseconds and offset where present | Explicit local/zoned formats |
-| Local DateTime / Zoned DateTime | Date/time, nanoseconds, offset and named zone where present | Explicit local/zoned formats |
+| Date | ISO date | Visual calendar; exact ISO for expanded years |
+| Local Time / Zoned Time | Time, nanoseconds and offset where present | Native clock control and UTC-offset selector; exact ISO for full precision |
+| Local DateTime / Zoned DateTime | Date/time, nanoseconds, offset and named zone where present | Calendar, clock and UTC-offset controls; exact ISO for full precision/zones |
 | Duration | Exact native components | ISO duration components |
 | Point | CRS/SRID and named coordinates | Cartesian or WGS-84, 2D/3D; unknown/inconsistent systems remain read only |
 | UUID | Canonical UUID text and distinct type indicator | Canonical hex text with hyphens; any UUID version; capability gated |

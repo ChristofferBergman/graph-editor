@@ -205,6 +205,15 @@ Verification: implemented 2026-12-01. Type check, lint, production build, **248 
 
 Verification: implemented 2026-12-01. Type check, lint, production build, **287 unit/component tests** and **128 Chrome checks** pass. Native-driver and simulated-database checks cover UUID scalars/lists and exact bytes on nodes/relationships, invalid inputs and capability gating, all six vector coordinate types, metadata-only viewing of 1536/4096-coordinate vectors, full-content conflicts, long-value expansion, keyboard interaction, and preservation during unrelated saves/relationship replacement. UUID capability probes are read only; denied metadata does not fail the connection. Opaque placeholders require a driver upgrade before changing/removing their property because their payload cannot be compared safely. Live server acceptance remains pending, so the milestone completion box stays unchecked. See the [property support matrix](PROPERTY_TYPES.md), [design decisions](ARCHITECTURE.md#milestone-12-property-coverage-decisions-2026-12-01) and [milestone 12 evidence and live checklist](verification/milestone-12.md).
 
+## Follow-up: temporal pickers and node cloning
+
+- [x] Add visual calendar/clock controls to temporal scalar/list editors while preserving full precision and exact-value editing.
+- [x] Add a node-only Clone below the separator, immediately above Delete, copying stored labels/properties without relationships.
+- [x] Use red Delete labels in both node and relationship context menus.
+- [ ] Complete designated-database acceptance for cloning and the new picker journeys.
+
+Implemented 2026-12-01. Type check, lint, production build, **296 unit/component tests** and **134 Chrome checks** pass, covering the new controls and existing graph workflows. Live clone-statement acceptance is pending. See the [follow-up evidence and checklist](verification/temporal-pickers-and-cloning.md).
+
 ## Deferred backlog — requires a future scope decision
 
 - [ ] Database undo/redo with explicit identity and concurrency semantics.

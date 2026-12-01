@@ -276,17 +276,17 @@ export class QueryWorkspace {
     if (created.newNodeId && 'position' in request) positions.set(created.newNodeId, request.position);
     this.publish({ ...this.state, nodes, relationships, positions, selection: created.selection,
       metadataRevision: this.state.metadataRevision + 1,
-      creation: { ...emptyCreation(), phase: 'success', message: `Saved ${request.kind === 'node' ? 'a new unlabeled node' : request.kind === 'relationship' ? 'an outgoing UNNAMED relationship' : 'a new unlabeled node and outgoing UNNAMED relationship'}.${created.cleanupFailed ? ' The save completed, but session cleanup reported a problem.' : ''}` } });
+      creation: { ...emptyCreation(), phase: 'success', message: `Saved ${request.kind === 'clone' ? 'a cloned node without relationships' : request.kind === 'node' ? 'a new unlabeled node' : request.kind === 'relationship' ? 'an outgoing UNNAMED relationship' : 'a new unlabeled node and outgoing UNNAMED relationship'}.${created.cleanupFailed ? ' The save completed, but session cleanup reported a problem.' : ''}` } });
   }
 
   create = async (scope: ConnectionScope, request: CreationRequest): Promise<boolean> => {
     if (this.busy() || creationBlocked(this.state.creation) || this.inspector.getSnapshot().phase === 'unresolved' || !this.connection.isCurrent(scope)) return false;
     if (this.inspector.protect('create graph data', () => { void this.create(scope, request); })) return false;
     const error = request.kind !== 'node' && (!this.state.nodes.has(request.from) || (request.kind === 'relationship' && !this.state.nodes.has(request.to)))
-      ? 'A drawing endpoint is no longer visible. Refresh the graph before creating.'
+      ? request.kind === 'clone' ? 'The source node is no longer visible. Refresh the graph before cloning.' : 'A drawing endpoint is no longer visible. Refresh the graph before creating.'
       : 'position' in request && ![request.position.x, request.position.y].every(Number.isFinite) ? 'The canvas position is invalid.'
-        : this.state.nodes.size + (request.kind === 'relationship' ? 0 : 1) > this.state.explorationBudget.nodes ||
-          this.state.relationships.size + (request.kind === 'node' ? 0 : 1) > this.state.explorationBudget.relationships
+        : (request.kind !== 'relationship' && this.state.nodes.size + 1 > this.state.explorationBudget.nodes) ||
+          ((request.kind === 'relationship' || request.kind === 'connectedNode') && this.state.relationships.size + 1 > this.state.explorationBudget.relationships)
           ? 'There is no room within the exploration display limits. Increase them before creating.' : null;
     if (error) { this.publish({ ...this.state, creation: { ...emptyCreation(), phase: 'error', message: error } }); return false; }
     const token = ++this.creationRequest;

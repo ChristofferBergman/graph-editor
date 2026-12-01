@@ -30,6 +30,8 @@ Double-click a node, choose **Expand** in its right-click menu, or use the inspe
 
 **Dismiss** only hides the targeted entity. Dismissing a node also hides its visible incident relationships and keeps its neighbors. It makes no database call; later queries or exploration can reveal the data again. A query, dismissal or connection change invalidates older exploration responses. Right-click selects the entity under the pointer. For keyboard actions, focus the graph and press **Shift+F10**; Escape closes the menu. **Delete** opens a database-deletion confirmation.
 
+In a node's right-click menu, **Clone** appears below the separator, immediately above the red **Delete** item. Clone immediately creates a separate node with the source's current stored labels and properties, selects it and places it nearby. Incoming/outgoing relationships are not copied; the new node remains free in the force layout until moved/pinned or connected. Unsaved drafts must be resolved first. Database constraints still apply: copying a unique property can reject the clone, leaving the graph unchanged. An uncertain save uses the existing read-only reconciliation controls rather than automatically repeating the clone. Relationship menus have a red Delete item and no Clone action.
+
 ## Creating graph data
 
 Creation saves immediately to the connected database. Right-click empty canvas and choose **Create new node** to save an unlabeled node with no properties at that position and select it. Use **Edit** to add labels and properties afterward.
@@ -60,7 +62,9 @@ Choose **List** under a property's type, then choose its **Element type** from t
 
 Removing the last entry keeps the property as **[]**; use **Remove property** to remove the property itself. Empty lists have no element type recoverable from the driver value: reopening an empty list starts with String selected, and you can choose the type for new entries. This choice adds no hidden database metadata. Null entries, mixed types and nested lists/maps are not offered as property values. Literal text such as `null` or `[1, 2]` is valid in a String entry and stays text. List edits remain local until Save and participate in Cancel and unsaved-draft protection. Editing a scalar leaves existing lists untouched.
 
-Temporal values use ISO text inputs with examples beside each field, retaining up to **nine fractional second digits**. They are not converted to the browser's local timezone. The same formats apply to list entries:
+Date/time properties and list entries have visual controls: click the date field to open a calendar (with month/year selection), use the clock control for hours/minutes/seconds, and select a UTC offset for zoned types. The clock uses the browser's native time selector styled through Needle; its appearance follows the browser/platform. Changes remain a local draft until **Save**. Calendar changes retain the time, fractional seconds, offset and any named zone; clock changes retain fractional seconds. Values are not converted to the browser's timezone.
+
+**Exact value** opens the full ISO input for nanosecond precision, named zones, second-resolution offsets and dates beyond the calendar's years 0001–9999. Up to **nine fractional second digits** are retained, including when using the visual controls. Invalid exact fields are revealed and focused on Save. Durations keep their ISO editor. These exact formats apply to both scalars and list entries:
 
 | Type | Example | Meaning |
 | --- | --- | --- |

@@ -45,6 +45,92 @@ async function chooseType(page: Page, key: string, type: string) {
   await panel(page).getByRole('combobox', { name: `Type for ${key}`, exact: true }).click();
   await page.getByRole('option', { name: type, exact: true }).click();
 }
+async function exactInput(page: Page, label: string) {
+  const input = panel(page).getByLabel(label, { exact: true });
+  const details = panel(page).locator('details.temporal-exact').filter({ has: page.getByLabel(label, { exact: true }) });
+  if (await details.count() && await details.getAttribute('open') === null) await details.locator('summary').click();
+  return input;
+}
+
+test('calendar and clock controls edit dates and times while preserving nanoseconds and supporting lists', async ({ page }) => {
+  await setup(page); await editNode(page);
+  const inspector = panel(page);
+  await inspector.getByLabel('Date for datetime', { exact: true }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('dialog', { name: 'Choose Date' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('temporal-calendar.png') });
+  await page.getByRole('gridcell', { name: /Choose Saturday, November 28th, 2026/ }).click();
+  await inspector.getByLabel('Time for datetime', { exact: true }).fill('13:45:56');
+  await inspector.getByRole('combobox', { name: 'UTC offset for datetime', exact: true }).click();
+  await page.getByRole('dialog', { name: 'UTC offset for datetime', exact: true }).getByRole('combobox', { name: 'Search', exact: true }).fill('UTC+02:00');
+  await page.getByRole('option', { name: 'UTC+02:00', exact: true }).click();
+  await inspector.getByLabel('Time for datetime', { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('temporal-clock.png') });
+  // Scalar/list inputs share the same visual control implementation.
+  await addList(page, 'dates', 'Date', ['2026-11-27']);
+  await inspector.getByLabel('Date for Entry 1 for dates', { exact: true }).click();
+  await page.getByRole('gridcell', { name: /Choose Sunday, November 29th, 2026/ }).click();
+  await page.screenshot({ path: test.info().outputPath('temporal-pickers.png') });
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(0);
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(inspector.getByText('Saved inspector changes.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => {
+    const p = window.__editTest.nodes.get('a')!.properties;
+    return { datetime: String(p.datetime), dates: p.dates.map(String) };
+  })).toEqual({ datetime: '2026-11-28T13:45:56.123456789+02:00', dates: ['2026-11-29'] });
+  await run(page); await editNode(page);
+  await expect(inspector.getByLabel('Time for datetime', { exact: true })).toHaveValue('13:45:56');
+  await inspector.getByLabel('Time for datetime', { exact: true }).fill('');
+  await inspector.getByLabel('Date for datetime', { exact: true }).click();
+  await page.getByRole('gridcell', { name: /Choose Monday, November 30th, 2026/ }).click();
+  const exact = inspector.locator('details.temporal-exact').filter({ has: page.getByLabel('Value for datetime', { exact: true }) });
+  await exact.locator('summary').click();
+  await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+  expect(await page.evaluate(() => window.__editTest.commits)).toBe(1);
+  await expect(inspector.getByLabel('Value for datetime', { exact: true })).toBeFocused();
+  await expect(inspector.getByLabel('Value for datetime', { exact: true })).toBeInViewport();
+  await inspector.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
+test('node Clone copies native labels/properties without relationships and Delete is red for both entity kinds', async ({ page }) => {
+  await setup(page, '&types');
+  const p = await point(page, 'a');
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText(['Expand', /Dismiss/, 'Unpin', 'Show all relationships', /Clone/, /Delete/]);
+  const deletion = menu.getByRole('menuitem', { name: /^Delete/ });
+  expect(await deletion.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(187, 45, 0)');
+  await page.screenshot({ path: test.info().outputPath('node-clone-menu.png') });
+  await menu.getByRole('menuitem', { name: /^Clone/ }).click();
+  await expect(page.getByText('Saved a cloned node without relationships.', { exact: true })).toBeVisible();
+  await expect(panel(page).getByText('clone:1', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => {
+    const db = window.__editTest, source = db.nodes.get('a')!, copy = db.nodes.get('clone:1')!;
+    return { labels: copy.labels, keys: Object.keys(copy.properties), sourceKeys: Object.keys(source.properties), exact: String(copy.properties.exact),
+      vectorLength: copy.properties.embedding.asTypedArray().length, uuid: String(copy.properties.uuid), bytes: Array.from(copy.properties.bytes),
+      count: db.nodes.size, relationships: db.edges.size, params: db.calls[0]?.parameters };
+  })).toMatchObject({ labels: ['Person'], exact: '9223372036854775807', vectorLength: 1536, uuid: '00112233-4455-6677-8899-aabbccddeeff', bytes: [1, -2], count: 4, relationships: 2, params: { from: 'a' } });
+  await expect.poll(() => page.evaluate(() => window.__Nvl_dumpRelationships('workspace').length)).toBe(1);
+  await expect(page.getByTestId('workspace-canvas')).toHaveAttribute('data-layout-state', 'settled', { timeout: 15000 });
+  expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').find((node) => node.id === 'node:clone:1')?.pinned)).not.toBe(true);
+  await selectRelationship(page, true);
+  await expect(page.getByRole('menuitem', { name: /^Clone/ })).toHaveCount(0);
+  expect(await page.getByRole('menuitem', { name: /^Delete/ }).evaluate((element) => getComputedStyle(element).color)).toBe('rgb(187, 45, 0)');
+});
+
+test('clone protects dirty drafts and a rejected clone leaves the graph untouched', async ({ page }) => {
+  await setup(page, '&editFail=constraint'); await editNode(page);
+  await panel(page).getByLabel('Value for name', { exact: true }).fill('Unsaved');
+  const p = await point(page, 'a');
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  await page.getByRole('menuitem', { name: /^Clone/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('constraint');
+  expect(await page.evaluate(() => ({ nodes: window.__editTest.nodes.size, commits: window.__editTest.commits }))).toEqual({ nodes: 3, commits: 0 });
+  expect(await page.evaluate(() => window.__Nvl_dumpNodes('workspace').length)).toBe(2);
+});
 
 for (const kind of ['node', 'relationship'] as const) test(`native UUIDs, UUID lists and bytes on a ${kind} validate and round trip without expanding vectors`, async ({ page }) => {
   await setup(page, '&types');
@@ -324,7 +410,7 @@ async function addList(page: Page, key: string, type: string, values: string[]) 
     if (i) await inspector.getByRole('button', { name: `Add entry to ${key}`, exact: true }).click();
     const label = `Entry ${i + 1} for ${key}`;
     if (type === 'Boolean') await inspector.getByRole('checkbox', { name: label, exact: true }).setChecked(value === 'true');
-    else await inspector.getByLabel(label, { exact: true }).fill(value);
+    else await (await exactInput(page, label)).fill(value);
   }
 }
 
@@ -406,7 +492,7 @@ for (const kind of ['node', 'relationship'] as const) test(`temporal scalars and
     await inspector.getByRole('button', { name: 'Add property', exact: true }).click();
     await inspector.getByLabel(/Key for property/).last().fill(key);
     await chooseType(page, key, entry.label);
-    await inspector.getByLabel(`Value for ${key}`, { exact: true }).fill(entry.text);
+    await (await exactInput(page, `Value for ${key}`)).fill(entry.text);
     await addList(page, `${key}List`, entry.label, [entry.text, entry.text]);
   }
   expect(await inspector.getByRole('form', { name: 'Entity draft' }).evaluate((form) => form.scrollWidth <= form.clientWidth)).toBe(true);
@@ -433,13 +519,13 @@ for (const kind of ['node', 'relationship'] as const) test(`temporal scalars and
 
 test('temporal errors focus visible fields, retain failed drafts and honor Cancel without a write', async ({ page }) => {
   await setup(page); await editNode(page);
-  const inspector = panel(page), date = inspector.getByLabel('Value for date', { exact: true });
+  const inspector = panel(page), date = await exactInput(page, 'Value for date');
   await date.fill('2026-02-29'); await inspector.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(date).toBeFocused(); await expect(date).toBeInViewport();
   await expect(inspector.getByText('Enter a valid calendar date (check month, day and leap year).', { exact: true }).last()).toBeInViewport();
   expect(await page.evaluate(() => window.__editTest.calls.length)).toBe(0);
   await date.fill('2028-02-29');
-  const datetime = inspector.getByLabel('Value for datetime', { exact: true });
+  const datetime = await exactInput(page, 'Value for datetime');
   await datetime.fill('2026-03-29T02:30:00.000000015+01:00[Europe/Stockholm]');
   await inspector.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(datetime).toBeFocused(); await expect(datetime).toBeInViewport();

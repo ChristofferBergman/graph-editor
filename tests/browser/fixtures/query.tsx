@@ -63,22 +63,23 @@ const driver = queryDriver(async (call, consume) => {
     if (Object.values(creationStatements).includes(call.text)) {
       window.__creationAttempts.push(call);
       const serial = ++creationSerial;
-      const fresh = node(`created-node:${serial}`, [], {});
       const source = savedNodes.get(String(call.parameters.from));
+      const cloning = call.text === creationStatements.clone;
+      const fresh = node(`created-node:${serial}`, cloning && source ? [...source.labels] : [], cloning && source ? { ...source.properties } : {});
       const target = call.text === creationStatements.relationship ? savedNodes.get(String(call.parameters.to)) : fresh;
       const rel = relationship(`created-rel:${serial}`, String(call.parameters.from), target?.elementId ?? 'missing', 'UNNAMED');
       if (call.text !== creationStatements.node && (!source || !target)) { window.__creationCompletions++; return summary(); }
       if (params.get('fail') === 'constraint') { window.__creationCompletions++; throw Object.assign(new Error('Fixture constraint rejected creation'), { code: 'Neo.ClientError.Schema.ConstraintValidationFailed' }); }
       if (params.get('fail') !== 'unknown-empty') {
-        if (call.text === creationStatements.node) consume(row(fresh));
+        if (call.text === creationStatements.node || cloning) consume(row(fresh));
         else consume(row(source, target, rel));
       }
       if (params.has('slow')) await new Promise((resolve) => setTimeout(resolve, 650));
       if (call.text !== creationStatements.relationship) savedNodes.set(fresh.elementId, fresh);
-      if (call.text !== creationStatements.node) savedEdges.set(rel.elementId, rel);
+      if (call.text !== creationStatements.node && !cloning) savedEdges.set(rel.elementId, rel);
       window.__creationCompletions++;
       if (params.get('fail')?.startsWith('unknown')) throw Object.assign(new Error('Fixture lost final save acknowledgement'), { code: 'ServiceUnavailable' });
-      return summary(call.text === creationStatements.node ? { nodesCreated: 1 } : call.text === creationStatements.relationship ? { relationshipsCreated: 1 } : { nodesCreated: 1, relationshipsCreated: 1 });
+      return summary(call.text === creationStatements.node || cloning ? { nodesCreated: 1 } : call.text === creationStatements.relationship ? { relationshipsCreated: 1 } : { nodesCreated: 1, relationshipsCreated: 1 });
     }
     if (call.text === reconcileCreationStatement) {
       for (const id of call.parameters.nodeIds as string[]) { const node = savedNodes.get(id); if (node) consume(row(node)); }

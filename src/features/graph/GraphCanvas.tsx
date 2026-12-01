@@ -157,6 +157,18 @@ export function GraphCanvas({ connected, onConnect, workspace, onSelect, busy = 
       {drawing.gesture === 'drawing' && <span className="drawing-indicator">Drawing outgoing relationship · Esc to cancel</span>}
       {children}
       {menu && <GraphContextMenu target={menu} busy={busy} hasNodes={nodes.length > 0} onExplore={onExplore} onDismiss={onDismiss}
+        cloneDisabled={!connected || !ready || busy || deleteDisabled}
+        onClone={(nodeId) => {
+          const instance = nvl.current;
+          const source = instance?.getNodePositions().find((node) => node.id === `node:${nodeId}`);
+          if (!instance || !source || source.x === undefined || source.y === undefined) return;
+          takeControl();
+          const offset = 100 * window.devicePixelRatio / instance.getScale();
+          const pan = instance.getPan();
+          onCreate({ kind: 'clone', from: nodeId, position: {
+            x: source.x + (source.x > pan.x ? -offset : offset), y: source.y + (source.y > pan.y ? -offset / 2 : offset / 2),
+          } });
+        }}
         onUnpin={(nodeId) => {
           const instance = nvl.current;
           const id = `node:${nodeId}`;

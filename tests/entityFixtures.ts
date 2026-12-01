@@ -5,6 +5,7 @@ import type { DriverConnection } from '../src/neo4j/driverConnection';
 import type { QueryParameters } from '../src/neo4j/queryTypes';
 import { entityStatements as statements } from '../src/neo4j/entityOperations';
 import { MutationFailure } from '../src/neo4j/mutationTypes';
+import { creationStatements } from '../src/neo4j/creationOperations';
 
 export function nativeRelationship(id: string, from = 'a', to = 'b', type = 'KNOWS', properties: Record<string, unknown> = {}) {
   return new neo4j.types.Relationship(neo4j.int(0), neo4j.int(0), neo4j.int(0), type, properties, id, from, to);
@@ -36,7 +37,18 @@ export function entityFixture(extended = false) {
   }
   const driver: DriverConnection = {
     ...queryDriver(async (call, consume) => {
-      if (call.text.includes('CALL db.labels()')) { for (const name of new Set(['Person', 'People', 'OtherPerson', ...[...nodes.values()].flatMap((n) => n.labels)])) consume(new neo4j.Record(['label'], [name])); }
+      if (call.text === creationStatements.clone) {
+        calls.push({ text: call.text, parameters: call.parameters });
+        const source = nodes.get(String(call.parameters.from));
+        if (!source) return summary();
+        if (controls.failure === 'constraint' || controls.failure === 'authorization') throw Object.assign(new Error(`Fixture ${controls.failure} rejected mutation`), { code: controls.failure === 'constraint' ? 'Neo.ClientError.Schema.ConstraintValidationFailed' : 'Neo.ClientError.Security.Forbidden' });
+        const copy = node(`clone:${++serial}`, [...source.labels], { ...source.properties });
+        if (controls.delay) await new Promise((resolve) => setTimeout(resolve, controls.delay));
+        nodes.set(copy.elementId, copy); commits++; consume(row(copy));
+        if (controls.failure === 'unknown') throw Object.assign(new Error('Lost clone acknowledgement'), { code: 'ServiceUnavailable' });
+        return summary({ nodesCreated: 1 });
+      }
+      else if (call.text.includes('CALL db.labels()')) { for (const name of new Set(['Person', 'People', 'OtherPerson', ...[...nodes.values()].flatMap((n) => n.labels)])) consume(new neo4j.Record(['label'], [name])); }
       else if (call.text.includes('CALL db.relationshipTypes()')) { for (const name of new Set(['KNOWS', 'Knows', ...[...edges.values()].map((r) => r.type)])) consume(new neo4j.Record(['relationshipType'], [name])); }
       else if (call.text === statements.readNode || call.text === statements.readRelationship) for (const record of read(call.text, call.parameters)) consume(record);
       else {

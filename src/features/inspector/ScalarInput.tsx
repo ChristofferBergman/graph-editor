@@ -2,6 +2,8 @@ import { TextInput } from '@neo4j-ndl/react/text-input';
 import { Checkbox } from '@neo4j-ndl/react/checkbox';
 import type { ScalarType } from './propertyCodec';
 import { temporalHelp } from './temporalCodec';
+import { isCalendarType } from './temporalFields';
+import { TemporalInput } from './TemporalInput';
 import { isPointType } from './pointCodec';
 import type { PointDraft, PointErrors } from './pointCodec';
 import { PointEditor } from './PointEditor';
@@ -12,6 +14,7 @@ export function ScalarInput({ type, text, point, label, error, pointErrors, disa
   type: ScalarType; text: string; point?: PointDraft; label: string; error?: string; pointErrors?: PointErrors; disabled: boolean; onChange: (text: string) => void; onPointChange: (point: PointDraft) => void;
 }) {
   if (isPointType(type)) return <PointEditor type={type} point={point} label={label} errors={pointErrors} disabled={disabled} onChange={onPointChange} />;
+  if (isCalendarType(type)) return <TemporalInput type={type} text={text} label={label} error={error} disabled={disabled} onChange={onChange} />;
   if (type === 'Bytes') return <TextArea label={label} ariaLabel={label} value={text} errorText={error} isFluid isDisabled={disabled} size="small"
     htmlAttributes={{ onChange: (event) => onChange(event.target.value), spellCheck: false, autoComplete: 'off', rows: 4 }}
     helpText="Hexadecimal byte pairs, for example 00 7f 80 ff. Blank keeps an empty byte array; Remove property deletes it." />;

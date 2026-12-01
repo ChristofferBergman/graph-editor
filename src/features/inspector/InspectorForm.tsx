@@ -26,6 +26,8 @@ export function InspectorForm({ state, controller, catalog }: { state: Inspector
   useEffect(() => {
     if (state.phase !== 'error' || state.navigation) return;
     const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const details = invalid?.closest('details');
+    if (details) details.open = true;
     invalid?.focus({ preventScroll: true }); invalid?.scrollIntoView?.({ block: 'nearest' });
   }, [state.phase, state.message, state.navigation]);
   if (!draft) return null;
